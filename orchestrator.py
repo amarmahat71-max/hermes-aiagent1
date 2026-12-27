@@ -56,11 +56,11 @@ MIN_NARRATION_DURATION_SECONDS = 12.0
 MAX_NARRATION_DURATION_SECONDS = 15.0
 MIN_MUSIC_VIDEO_DURATION_SECONDS = 11.5
 MAX_MUSIC_VIDEO_DURATION_SECONDS = 12.0
-RAP_LYRIC_LINE_COUNT = 4
-MIN_RAP_WORDS_PER_LINE = 8
-MAX_RAP_WORDS_PER_LINE = 10
-MIN_RAP_WORDS = RAP_LYRIC_LINE_COUNT * MIN_RAP_WORDS_PER_LINE
-MAX_RAP_WORDS = RAP_LYRIC_LINE_COUNT * MAX_RAP_WORDS_PER_LINE
+STORY_LINE_COUNT = 3
+MIN_STORY_WORDS_PER_LINE = 6
+MAX_STORY_WORDS_PER_LINE = 12
+MIN_STORY_WORDS = 24
+MAX_STORY_WORDS = 30
 
 
 def activity(stage, action, status, details=None, *, source="orchestrator", duration_s=None, error=None):
@@ -806,8 +806,8 @@ def _load_content_strategy(strategy_path):
     return strategy, selected_hook
 
 
-def _enforce_rap_script(script_path, strategy_path):
-    """Require four short lyric bars that fit the 12-second Agnes performance."""
+def _enforce_story_script(script_path, strategy_path):
+    """Require three short spoken story beats that fit a 12-second Roblox short."""
     script_path = Path(script_path)
     try:
         strategy = json.loads(Path(strategy_path).read_text(encoding="utf-8"))
@@ -818,47 +818,47 @@ def _enforce_rap_script(script_path, strategy_path):
         try:
             script = script_path.read_text(encoding="utf-8").strip()
         except OSError as exc:
-            activity("production", "rap_lyrics_guard", "FAILED", error=exc)
+            activity("production", "story_script_guard", "FAILED", error=exc)
             return False
         lines = [line.strip() for line in script.splitlines() if line.strip()]
         word_count = _spoken_word_count(script)
         line_word_counts = [_spoken_word_count(line) for line in lines]
-        if (len(lines) == RAP_LYRIC_LINE_COUNT
+        if (len(lines) == STORY_LINE_COUNT
                 and lines[0] == selected_hook
-                and all(MIN_RAP_WORDS_PER_LINE <= count <= MAX_RAP_WORDS_PER_LINE
+                and all(MIN_STORY_WORDS_PER_LINE <= count <= MAX_STORY_WORDS_PER_LINE
                         for count in line_word_counts)
-                and MIN_RAP_WORDS <= word_count <= MAX_RAP_WORDS):
-            activity("production", "rap_lyrics_guard", "SUCCESS", {
-                "lyric_lines": len(lines), "words": word_count,
+                and MIN_STORY_WORDS <= word_count <= MAX_STORY_WORDS):
+            activity("production", "story_script_guard", "SUCCESS", {
+                "story_lines": len(lines), "words": word_count,
                 "words_per_line": line_word_counts,
-                "maximum_words": MAX_RAP_WORDS,
+                "maximum_words": MAX_STORY_WORDS,
             })
             return True
         if attempt == 2:
-            activity("production", "rap_lyrics_guard", "FAILED", {
-                "lyric_lines": len(lines), "words": word_count,
-                "words_per_line": line_word_counts, "maximum_words": MAX_RAP_WORDS,
-            }, error="lyrics did not meet the four-line performance limit after two rewrites")
-            log("STAGE_FAILED=scriptwriting; lyrics must be four lines of 8–10 words each, "
-                "starting with the selected hook")
+            activity("production", "story_script_guard", "FAILED", {
+                "story_lines": len(lines), "words": word_count,
+                "words_per_line": line_word_counts, "maximum_words": MAX_STORY_WORDS,
+            }, error="story script did not meet the three-line limit after two rewrites")
+            log("STAGE_FAILED=scriptwriting; story must be three lines of 6–12 words, "
+                "24–30 words total, starting with the selected hook")
             return False
         rewrite_prompt = f"""
-RAP LYRIC LENGTH CORRECTION — attempt {attempt + 1} of 2
-Rewrite the original rap lyrics at exactly {script_path}. Output exactly four lyric lines, with
-8–10 spoken words on each line and no more than {MAX_RAP_WORDS} words total. Keep the selected hook
-as the exact first line: {selected_hook} Make the lyrics playful, rhythmic, and entertaining rather
-than explanatory. Give the four lines a shared-team journey arc: early grind, shared effort,
-momentum, earned win. Write the lines so rapper one can open, rapper two can answer with a substantial
-bar, rapper one can switch flow, and both can land the final payoff together. Plan clear contrasting
-cadences (steady, half-time, quick syncopated, united finish). Do not add a title, stage directions,
-extra lines, facts, or spoken intro/outro. Do not modify any other artifact. The current file has
-{len(lines)} lines and {word_count} words.
+ROBLOX SHORT STORY SCRIPT CORRECTION — attempt {attempt + 1} of 2
+Rewrite the spoken story at exactly {script_path}. Output exactly three short lines, with
+{MIN_STORY_WORDS_PER_LINE}–{MAX_STORY_WORDS_PER_LINE} spoken words per line and
+{MIN_STORY_WORDS}–{MAX_STORY_WORDS} words total. Make the narration long enough to fill nearly
+the full 12 seconds at a clear, natural conversational pace. Keep the selected hook as the exact first line:
+{selected_hook}
+Make it a playful, fast-moving Roblox-inspired game skit about the selected topic: hook, setup,
+surprise, payoff. Use natural spoken dialogue or narration, not lyrics, rhyme, or singing. Do not
+add a title, stage directions, extra lines, factual claims, or an intro/outro. Do not modify any
+other artifact. The current file has {len(lines)} lines and {word_count} words.
 """
-        if _run_cycle_stage(f"rap_lyrics_correction_{attempt + 1}", rewrite_prompt,
+        if _run_cycle_stage(f"story_script_correction_{attempt + 1}", rewrite_prompt,
                             [script_path]) is None:
-            activity("production", "rap_lyrics_guard", "FAILED", {
-                "lyric_lines": len(lines), "words": word_count,
-            }, error="rap lyric correction stage failed")
+            activity("production", "story_script_guard", "FAILED", {
+                "story_lines": len(lines), "words": word_count,
+            }, error="story script correction stage failed")
             return False
     return False
 
@@ -1029,22 +1029,25 @@ Output only spoken narration in the script file; do not modify any other cycle f
     return None
 
 
-def _fallback_agnes_prompt(selected_topic, selected_hook, script):
-    """Create a compact fixed-stage Agnes rap prompt if prompt generation fails."""
-    lyrics = "\n".join(line.strip() for line in str(script).splitlines() if line.strip())
-    return f"""FORMAT: Exactly 12 seconds, vertical 9:16, 720p, polished stylized 3D animation. One coordinated two-person rap performance; no intro, outro, montage, or scene change.
-STYLE: Premium expressive 3D animation, punchy music-video energy, readable faces and gestures, bold charcoal, indigo, magenta, and cyan lighting.
-RECURRING STAGE AND CHARACTERS: Reuse the same recognizable small performance stage in every video: dark charcoal floor, indigo backdrop, one warm overhead spotlight, magenta/cyan side lights, subtle crowd silhouettes, and two standing microphones. Two adult animated rappers are longtime teammates who built their craft together, faced early setbacks, kept practicing, and earned this moment side by side. They face each other across the stage, trading confident, supportive energy. Keep the stage layout, lighting, and camera geography consistent throughout.
-12-SECOND PERFORMANCE: Start the beat and vocals immediately. Perform the four supplied lyric lines exactly and in order with clear lip sync: line 1 by the left rapper; line 2 handed to the right rapper in a distinct voice; line 3 by the left rapper with a quick-flow burst; line 4 shared by both as a confident team finish, tightly together or in brief call-and-response using only the supplied words. Both rappers must audibly rap; neither is a silent spectator. Let the lyrics evoke their shared journey from early grind and setbacks to this earned stage moment. Give each line a distinct pocket: steady and punchy, laid-back half-time, quick syncopated double-time, then a strong united finish. Use a short breath/pause between selected bars; avoid a flat, same-speed delivery throughout. Do not add words, ad-libs, dialogue, or repeat a line:
-{lyrics}
-Both voices should sound like skilled, charismatic rappers with crisp diction, pocket control, internal rhyme, confident breath support, and complementary tone—not a monotone read or an imitation of a real artist. Finish the last lyric by 11.5 seconds and let the beat land before the 12-second end. Topic inspiration only: {selected_topic}. Do not turn the lyrics into an explanation or lesson.
-AUDIO: Include a punchy, original hip-hop beat in the generated video's native audio: deep kick, crisp snare/clap, lively syncopated hi-hats and percussion, and a rounded bassline. Give it a strong groove with a clear energy arc: steady opening, brief half-time pocket, quick double-time burst, then a dynamic team finish. Add short fills and tasteful beat-space between bars. Balance both rap voices clearly above the beat. Use no recognizable existing song, sample, melody, artist imitation, or copyrighted lyrics.
-CAMERA AND LIGHT: Keep both rappers active in the same stage geography; alternate close framing as vocal handoffs occur, then bring them together in a final two-shot. Use lively but smooth camera movement without cuts away from the stage. Maintain vertical safe-area composition with clear stage lighting.
-EXCLUSIONS: No captions, text, logos, watermarks, external narration, stock footage, Pexels, or added music track. The supplied four lines are the only words spoken or sung."""
+def _fallback_roblox_prompt(selected_topic, selected_hook, script):
+    """Create a compact Roblox-style story prompt if model prompt-writing fails."""
+    dialogue = "\n".join(line.strip() for line in str(script).splitlines() if line.strip())
+    return f"""FORMAT: Exactly 12 seconds, vertical 9:16, 720P, polished Roblox-inspired stylized 3D blocky animation.
+STYLE: Bright crisp daylight, vivid colors, chunky geometric avatars, exaggerated expressive faces and poses, clean foreground subject, and smooth dynamic camera movement. Use original characters and assets; do not copy branded avatars or use platform logos.
+GAME WORLD AND CHARACTERS: Turn the selected topic into a funny, surreal, easy-to-follow mini story in one cohesive blocky game world, with readable avatar reactions and clean silhouettes.
+[0-4s]: Establish the strange premise and protagonist in an immediate vertical wide shot. Match spoken line 1 to the action.
+[4-8s]: Show the problem or unexpected complication with a dynamic close-up and quick cut. Match spoken line 2 to the action.
+[8-12s]: Land a clear comedic visual payoff with a pullback or reveal. Match spoken line 3 to the action.
+Use one friendly narrator with natural conversational speech, clear voice-synced delivery, and a lively pace that fills nearly all 12 seconds; zero dead air at the start or between beats. Speak the supplied lines exactly in order. Do not add words or dialogue:
+{dialogue}
+The topic is {selected_topic}. Keep the scene funny, warm, age-appropriate, and easy to understand without prior Roblox knowledge. Use expressive blocky animation, quick but readable action, and a clean ending.
+AUDIO: Crisp native sound effects matched to the action, subtle original game ambience, and clear voice-synced narration. Use no rap, lyrics, songs, loud music, or copyrighted game audio.
+CAMERA: Smooth tracking, purposeful quick cuts, and strong vertical composition; keep the avatars and action centered. Never use a static camera.
+EXCLUSIONS: No baked-in captions, on-screen text, UI, logos, watermarks, blurry faces, real people, stock footage, Pexels, or external clips. The supplied three lines are the only spoken words."""
 
 
-def _try_agnes_music_video(common, *, selected_topic, research_path, strategy_path,
-                           script_path, manifest_path, output_path):
+def _try_agnes_roblox_video(common, *, selected_topic, research_path, strategy_path,
+                            script_path, manifest_path, output_path):
     prompt_path = manifest_path.parent / "agnes_video_prompt.txt"
     try:
         strategy = json.loads(Path(strategy_path).read_text(encoding="utf-8"))
@@ -1054,42 +1057,44 @@ def _try_agnes_music_video(common, *, selected_topic, research_path, strategy_pa
     if not selected_hook:
         activity("production", "agnes_video_generation", "WARNING", {
             "fallback": "none",
-        }, error="selected rap opener is unavailable")
+        }, error="selected story hook is unavailable")
+        return False
+    try:
+        script = Path(script_path).read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        activity("production", "agnes_video_generation", "FAILED", error=exc)
+        return False
+    script_lines = [line.strip() for line in script.splitlines() if line.strip()]
+    if len(script_lines) != STORY_LINE_COUNT:
+        activity("production", "agnes_video_generation", "FAILED", {
+            "story_lines": len(script_lines),
+        }, error="story script must contain exactly three spoken lines")
         return False
     prompt_request = common + f"""
-STAGE 4A — AGNES RAP MUSIC-VIDEO PROMPT
-Read {research_path}, {strategy_path}, and the four lyric lines in {script_path}. Write a concrete,
-production-ready Agnes prompt for the selected entertainment concept {selected_topic}. The lyrics
-are the only spoken/sung words and must be performed exactly as written. Make the finished video
-entertainment-first; do not explain psychology, teach a lesson, or add factual narration.
+STAGE 4A — AGNES ROBLOX-STYLE GAME STORY PROMPT
+Read {research_path}, {strategy_path}, and the three spoken story lines in {script_path}. Write a
+concrete production-ready Agnes prompt for a Roblox-inspired animated game short about {selected_topic}.
+The supplied script is the only speech and must be spoken naturally, not sung or rapped.
 
-Write a structured prompt with exactly these sections: FORMAT, STYLE, RECURRING STAGE AND
-CHARACTERS, 12-SECOND PERFORMANCE, CAMERA AND LIGHT, AUDIO, EXCLUSIONS. It must demand an exactly
-12-second, 720p, vertical 9:16 animated music video. Every video uses the same recognizable stage:
-dark charcoal floor, indigo backdrop, warm overhead spotlight, magenta/cyan side lights, subtle
-crowd silhouettes, and two standing microphones. The two adult rappers are teammates with a shared
-journey: early grind and setbacks, practice, then earning the stage together. Both actively rap the
-exact supplied lines with distinct, complementary voices; neither is a silent reactor. Assign line 1
-to the left rapper, line 2 to the right rapper, line 3 back to the left rapper, and line 4 to both as
-a tight team finish or word-limited call-and-response using only the supplied lyric words. Keep
-stage layout, lighting, character positions, and camera geography consistent.
+Write exactly these sections: FORMAT, STYLE, GAME WORLD AND CHARACTERS, [0-4s], [4-8s],
+[8-12s], CAMERA, AUDIO, EXCLUSIONS. Make a complete 12-second, 720p, vertical 9:16 mini story in an original blocky
+sandbox-game aesthetic: chunky geometric avatars, simple expressive faces, vivid colors, readable
+gameplay-like movement, and a cohesive game map. Use original avatars and environments; no Roblox
+logos, copied characters, or recognizable branded assets. Depict the selected topic as a relatable
+playful game scenario with a hook, setup, unexpected twist, and visual payoff.
 
-Both rappers start immediately over a punchy original hip-hop beat. Fit the exact four lyric lines
-(8–10 spoken words per line, 32–40 total) into the 12 seconds with clear rhythmic delivery and
-matching lip sync. Shape the lines as a shared rise from the grind to an earned win. Give each bar
-its own pocket: steady and punchy, laid-back half-time, quick syncopated double-time, then a strong
-united finish. Add brief breath spaces and dynamic accents; don't make every bar the same pace.
-Make both performers sound technically skilled, charismatic, and locked to the groove, with crisp
-diction and complementary vocal tone; no monotone delivery or real-artist imitation. Complete the
-lyrics by 11.5 seconds and leave only a brief beat finish. Do not add a spoken intro, outro, ad-libs,
-repeated lyrics, or extra dialogue. Create an original beat only; no known song, sample, melody,
-artist imitation, or copyrighted lyrics. Use a strong kick and snare/clap, syncopated hi-hats,
-rounded bass, dynamic accents, and short fills. No post-clip voice-over, Pexels, stock footage, or
-separate sound track.
+Use [0-4s] to establish the premise and deliver line 1, [4-8s] to show the complication and deliver
+line 2, and [8-12s] to land the visual gag/payoff and deliver line 3. Include camera action and
+character movement in every beat. Show the three supplied lines exactly and in order. Use one friendly conversational narrator with
+clear diction and voice-synced delivery; the 24–30 words should fill nearly all 12 seconds at a
+natural lively pace, with zero dead air at the start or between beats. Do not add speech, singing,
+lyrics, or dialogue.
+Keep the idea entertaining and age-appropriate; the visual story should make sense without outside context.
 
-Use polished stylized 3D characters, lively team performance, expressive gestures that follow vocal
-handoffs, and smooth camera movement while remaining on the same stage. No captions, text, logos, or
-watermarks.
+Use smooth dynamic camera movement, purposeful cuts, readable avatar expressions, and a strong
+centered portrait composition. Native audio should contain the exact spoken script plus crisp,
+original sound effects matched to the action and subtle game ambience. No rap, songs, loud music,
+captions, on-screen text, UI, logos, watermarks, Pexels, stock footage, or external clips.
 Return only the finished prompt, under 350 words. Save it at exactly {prompt_path}; do not edit the
 manifest or generate video in this prompt stage. End with AGNES_PROMPT_FILE={prompt_path}.
 """
@@ -1106,13 +1111,14 @@ manifest or generate video in this prompt stage. End with AGNES_PROMPT_FILE={pro
     elif len(prompt) > 4000:
         prompt_issue = f"generated prompt was {len(prompt)} characters; Agnes limit is 4000"
     elif prompt and any(section not in prompt.casefold() for section in (
-            "format", "style", "recurring stage and characters", "12-second performance",
-            "camera and light", "audio", "exclusions")):
+            "format", "style", "game world and characters", "[0-4s]", "[4-8s]",
+            "[8-12s]", "camera", "audio", "exclusions")):
         prompt_issue = "generated prompt omitted one or more required sections"
+    elif prompt and any(line not in prompt for line in script_lines):
+        prompt_issue = "generated prompt omitted or changed one or more exact spoken lines"
     if prompt_issue:
         original_prompt_chars = len(prompt)
-        script = Path(script_path).read_text(encoding="utf-8").strip()
-        prompt = _fallback_agnes_prompt(selected_topic, selected_hook, script)
+        prompt = _fallback_roblox_prompt(selected_topic, selected_hook, script)
         try:
             prompt_path.write_text(prompt + "\n", encoding="utf-8")
         except OSError as exc:
@@ -1131,24 +1137,23 @@ manifest or generate video in this prompt stage. End with AGNES_PROMPT_FILE={pro
     activity("production", "agnes_video_generation", "STARTED", {
         "provider": "Agnes AI", "model": "agnes-video-2.5-flash",
         "duration_s": 12, "aspect_ratio": "9:16",
-        "visual_style": "recurring-stage stylized 3D rap music video",
+        "visual_style": "Roblox-inspired blocky 3D game story",
     })
     try:
         generation_request = common + f"""
-STAGE 4B — GENERATE THE COMPLETE AGNES RAP MUSIC VIDEO
+STAGE 4B — GENERATE THE COMPLETE AGNES ROBLOX-STYLE STORY VIDEO
 Use the preceding structured prompt unchanged:
 <agnes_visual_prompt>
 {prompt}
 </agnes_visual_prompt>
 
 Invoke the agnes_video_generator tool exactly once with that complete prompt unchanged and
-output_path exactly {generated_video_path}. The result is the entire finished video: exactly 12
-seconds, vertical 9:16, with both teammate rappers performing the supplied lyrics as a coordinated
-duet and an original beat in the native audio. Ensure rapper two has a memorable, substantial verse
-moment, use varied cadence pockets and energy changes, and end with a united team payoff. Do not add
-post-clip narration, stock footage, a separate soundtrack, captions, or on-screen text. Do not call
-another video service, generate or edit a substitute clip, or modify any other cycle files. Wait
-for the tool result and report its video_path. End with
+output_path exactly {generated_video_path}. The result is the entire finished Roblox-inspired,
+blocky 3D game story: 12 seconds, vertical 9:16, with expressive original avatars, the supplied
+spoken story, and subtle native game ambience. Never turn the script into rap or a music video.
+Do not add stock footage, a separate soundtrack, captions, or on-screen text. Do not call another
+video service, generate or edit a substitute clip, or modify any other cycle files. Wait for the
+tool result and report its video_path. End with
 AGNES_VIDEO_FILE={generated_video_path}.
 """
         result = run_hermes(generation_request, required_tool="agnes_video_generator")
@@ -1169,14 +1174,14 @@ AGNES_VIDEO_FILE={generated_video_path}.
         ], cwd=BASE_DIR, capture_output=True, text=True, check=False, timeout=30)
         if (audio_probe.returncode != 0
                 or not json.loads(audio_probe.stdout or "{}").get("streams")):
-            raise AgnesGenerationError("Agnes output has no native rap-and-beat audio track")
+            raise AgnesGenerationError("Agnes output has no native dialogue/game-audio track")
         agnes_segment_duration = duration
         clips = [{
             "path": str(generated_video_path.resolve()),
             "duration": agnes_segment_duration,
-            "scene": "Agnes-generated rap music video",
+            "scene": "Agnes-generated Roblox-style game story",
             "narration_text": "",
-            "visual_role": "agnes_rap_music_video",
+            "visual_role": "agnes_roblox_story",
             "shot_type": "cinematic",
             "motion": "static",
             "reframe": "center",
@@ -1188,13 +1193,13 @@ AGNES_VIDEO_FILE={generated_video_path}.
             "emphasis": False,
         }]
         project = json.loads(manifest_path.read_text(encoding="utf-8"))
-        project["production_format"] = "agnes_rap_music_video"
+        project["production_format"] = "agnes_roblox_story"
         project["script_path"] = str(Path(script_path).resolve())
         project["narration"] = None
         project["music"] = None
         project["audio_plan"] = {
             "audio_source": "agnes_native",
-            "music_intent": {"mood": "energetic hip-hop", "energy": 0.9},
+            "music_intent": {"mood": "playful game ambience", "energy": 0.5},
         }
         project["output"] = str(Path(output_path).resolve())
         project["clips"] = clips
@@ -1206,7 +1211,7 @@ AGNES_VIDEO_FILE={generated_video_path}.
             "source_duration_s": duration,
             "agnes_segment_duration_s": agnes_segment_duration,
             "native_audio_preserved": True,
-            "stage": "recurring_two_rapper_stage",
+            "stage": "roblox_style_game_story",
         }
         atomic_json(manifest_path, project)
     except (OSError, ValueError, TypeError, json.JSONDecodeError, subprocess.SubprocessError) as exc:
@@ -1231,7 +1236,7 @@ AGNES_VIDEO_FILE={generated_video_path}.
         "resolution": f"{width}x{height}",
         "native_audio_preserved": True,
     })
-    log("AGNES_VIDEO=SUCCESS; using Agnes-generated 12-second rap video and native beat")
+    log("AGNES_VIDEO=SUCCESS; using Agnes-generated 12-second Roblox-style story and native audio")
     return True
 
 
@@ -1653,14 +1658,14 @@ def _autonomous_cycle_body():
         "script_path": str(script_path),
         "hook": "",
         "retention": {},
-        "production_format": "agnes_rap_music_video",
+        "production_format": "agnes_roblox_story",
         "clips": [],
         "narration": None,
         "music": None,
         "audio_plan": {
-            "video_mood": "original energetic hip-hop",
+            "video_mood": "playful Roblox-inspired game story",
             "audio_source": "agnes_native",
-            "music_intent": {"mood": "energetic hip-hop", "energy": 0.9},
+            "music_intent": {"mood": "playful game ambience", "energy": 0.5},
             "sfx_events": [],
         },
         "publishing_metadata": {},
@@ -1690,13 +1695,14 @@ CURRENT-CYCLE CONTEXT:
 
 GLOBAL EDITORIAL RULES:
 - Channel niche: everyday social psychology, human behaviour, relationships, social dynamics, communication, and practical social skills.
-- Audience: English-speaking young people ages 12–30. Use recognizable everyday situations and plain, engaging English.
-- Make every Short an entertainment-first original rap/music video inspired by the selected topic, not an information-focused explanation or lesson.
-- Every video uses Agnes AI only: no Pexels, stock footage, external clips, TTS narration, post-clip narration, or separate music mix. The generated clip and its native rap/beat audio are the complete video.
-- Keep the final video at exactly 12 seconds or shorter. Write exactly four lyric lines with 8–10 spoken words per line (32–40 words total); use varied fast bursts and half-time pockets; no spoken intro, outro, ad-libs, repeated lines, or extra dialogue.
-- Use one recurring stage: dark charcoal floor, indigo backdrop, warm overhead spotlight, magenta/cyan side lights, subtle crowd silhouettes, and two standing microphones. Two adult rappers face each other as teammates; both contribute substantial vocals with distinct voices and contrasting flows.
-- Start the lead rap and original beat immediately. Use a punchy kick/snare groove, syncopated percussion, rounded bass, dynamic accents, and changing cadence; lyrics should be playful, memorable, rhythmic, and entertaining, not explanatory.
-- The Agnes prompt must be saved for every video and require an original instrumental beat, exact lyric delivery, clear lip sync, and no text/captions. Do not imitate artists or use existing songs, samples, melodies, or lyrics.
+- Audience: English-speaking teens and young adults. Use recognizable situations, simple language, and a fast visual payoff.
+- Make every Short an original Roblox-inspired gameplay story that dramatizes the selected topic through blocky avatars; do not turn it into a rap/music video or lecture.
+- Every video uses Agnes AI only: no Pexels, stock footage, external clips, post-clip narration, or separately mixed soundtrack. The generated clip and its native speech/game ambience are the complete video.
+- Keep the final video exactly 12 seconds. Write exactly three spoken lines with 6–12 words per line (24–30 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Make the narration fill nearly all 12 seconds at a natural lively pace.
+- Use polished stylized 3D Roblox-inspired blocky characters with vivid, coherent settings, crisp daylight, exaggerated readable facial expressions, and a clear visual story.
+- Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, and subtle game ambience; no singing, lyrics, rap, copyrighted game audio, or extra dialogue.
+- Include a setup in [0-4s], a complication in [4-8s], and a comedic visual payoff in [8-12s]. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces, and static camera.
+- The Agnes prompt must be saved for every video and require Roblox-inspired visuals, exact natural speech, readable action, and no captions, readable text, UI, or logos. Do not copy branded avatars or existing characters.
 - Do not run AI QC, content audits, hook audits, post-render reviews, approval scores, or audio validation.
 - Keep the same canonical manifest as the source of truth. Do not create a second project.json.
 - File access: read_file accepts existing regular files only. If you need to inspect a directory
@@ -1722,19 +1728,19 @@ End your response with RESEARCH_FILE={research_path}.
     if _run_cycle_stage("topic_research", research_prompt, [research_path]) is None:
         return False
 
-    # 3. Turn the selected topic into an entertainment-led rap concept and choose its opener.
+    # 3. Turn the selected topic into an entertainment-led Roblox-style story and choose its hook.
     strategy_prompt = common + f"""
-STAGE 2 — RAP CONCEPT AND OPENING-LINE SELECTION
-Read {research_path}. Use the selected topic as inspiration for an entertaining, original rap
-music video. Use research only to avoid misleading implications; do not make a lesson or explain
-the topic.
+STAGE 2 — ROBLOX-STYLE STORY CONCEPT AND HOOK SELECTION
+Read {research_path}. Use the selected topic as inspiration for an entertaining, original
+Roblox-inspired game story. Use research only to avoid misleading implications; do not make a
+lesson or explain the topic.
 Save JSON at exactly: {strategy_path}
 Include: core_viewer_problem, one_sentence_promise, viewer_relevance, growth_hypothesis,
 format_choice, story_beats, payoff, and exactly five short hook_candidates. Each candidate must
-be an original rap opening line of 8–10 spoken words. Select the most memorable playful opener and
+be a natural spoken opening line of 6–10 words for a short Roblox-style skit. Select the most memorable playful opener and
 record its exact text as selected_hook, plus selected_hook_format and selection_reason.
-Avoid factual claims, fake urgency, insulting real people, or copying recognizable songs/artists.
-The selected_hook must be the exact first line of the four-line rap. Do not write full lyrics or
+Avoid factual claims, fake urgency, insulting real people, or copying recognizable characters or stories.
+The selected_hook must be the exact first line of the three-line spoken story. Do not write the script or
 choose titles yet.
 End your response with STRATEGY_FILE={strategy_path}.
 """
@@ -1747,7 +1753,7 @@ End your response with STRATEGY_FILE={strategy_path}.
         log(f"STAGE_FAILED=scriptwriting; content strategy handoff was invalid: {exc}")
         return False
 
-    # 4. Write the script and initialize the one canonical manifest.
+    # 4. Write the spoken story and initialize the one canonical manifest.
     try:
         script_manifest_base = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
@@ -1755,30 +1761,26 @@ End your response with STRATEGY_FILE={strategy_path}.
         log(f"STAGE_FAILED=scriptwriting; canonical manifest was invalid before script stage: {exc}")
         return False
     script_prompt = common + f"""
-STAGE 3 — FOUR-LINE TEAM RAP LYRIC WRITING
-Read {research_path} and {strategy_path}. Write the complete original rap lyrics to exactly:
+STAGE 3 — THREE-LINE ROBLOX SHORT STORY WRITING
+Read {research_path} and {strategy_path}. Write the complete spoken story to exactly:
 {script_path}
-Output exactly four lyric lines, with 8–10 spoken words on each line and 32–40 words total. The
-first line must be the exact selected_hook from {strategy_path}: {selected_hook}
-Write a miniature story of two teammates' shared journey: humble beginnings or early setbacks,
-putting in work together, and reaching a meaningful win or stage moment as a team. Keep it grounded
-in the selected topic's playful world, not a generic success slogan. Plan the four lines for duet
-delivery: line 1 is the selected hook for rapper one; line 2 gives rapper two a memorable answer or
-perspective; line 3 moves the story forward with rapper one's quick-flow turn; line 4 lands as a
-united team payoff with a natural rhyme or call-and-response possibility. Both rappers must have a
-substantial vocal contribution in the finished short; never leave rapper two silent. Make every line
-catchy, tightly rhymed, rhythmic, and performable in 12 seconds. Design contrasting cadence pockets
-for steady punch, laid-back half-time, quick syncopated bursts, and a confident team finish.
-The selected topic is creative inspiration only; do not explain it, give advice, list facts, or
-sound like narration.
-Write original lyrics only, without stage directions, titles, ad-libs, intro/outro, or a repeated
-chorus. Do not imitate a known artist or reuse existing lyrics. Do not edit {manifest_path} or any
-other cycle file. Do not generate audio, download footage, render, or create titles in this stage.
+Output exactly three short spoken lines, with 6–12 words per line and 24–30 words total. The narration
+must fill nearly all 12 seconds at a clear, natural conversational pace. The first
+line must exactly match selected_hook in {strategy_path}: {selected_hook}
+Create a fast, funny, relatable Roblox-inspired mini skit: line 1 hooks and establishes the premise,
+line 2 shows the complication, and line 3 lands a clear visual payoff.
+The situation should dramatize {selected_topic} through original blocky player avatars in a
+recognizable game scenario, not a generic success story. Write natural conversational narration
+or character dialogue that can be spoken clearly in 12 seconds. No rhyming, lyrics, singing,
+lesson, advice, or unsupported factual claims. Do not add a title, stage directions, ad-libs,
+intro/outro, or extra lines. Do not imitate existing Roblox characters or story scripts. Do not
+edit {manifest_path} or any other cycle file. Do not generate audio, download footage, render, or
+create titles in this stage.
 End with SCRIPT_FILE={script_path}.
 """
     if _run_cycle_stage("scriptwriting", script_prompt, [script_path]) is None:
         return False
-    if not _enforce_rap_script(script_path, strategy_path):
+    if not _enforce_story_script(script_path, strategy_path):
         return False
 
     # Keep the manifest machine-authored; the script model only writes script.txt.
@@ -1827,17 +1829,17 @@ End with SCRIPT_FILE={script_path}.
         log(f"STAGE_FAILED=scriptwriting; invalid canonical manifest: {exc}")
         return False
 
-    # Agnes generates the complete rap video and native beat; there is no TTS or stock-footage path.
-    agnes_video_ready = _try_agnes_music_video(
+    # Agnes generates the complete Roblox-style story and its native spoken/game audio.
+    agnes_video_ready = _try_agnes_roblox_video(
         common, selected_topic=selected_topic, research_path=research_path,
         strategy_path=strategy_path, script_path=script_path,
         manifest_path=manifest_path, output_path=output_path,
     )
     if not agnes_video_ready:
-        activity("production", "music_video_generation", "FAILED", error="Agnes did not generate the required rap video")
+        activity("production", "story_video_generation", "FAILED", error="Agnes did not generate the required Roblox-style story video")
         return False
 
-    # 5. Render only the generated Agnes video and its native rap/beat audio.
+    # 5. Render only the generated Agnes video and its native speech/game audio.
     activity("production", "render", "STARTED", {"manifest": str(manifest_path)})
     render_env = os.environ.copy()
     render_env["HERMES_YOUTUBE_CANONICAL_MANIFEST"] = str(manifest_path)
@@ -1884,8 +1886,8 @@ End with SCRIPT_FILE={script_path}.
 STAGE 5 — TITLE SELECTION AND SEO METADATA
 Read the canonical script at {script_path}, the topic research at {research_path}, the
 content strategy at {strategy_path}, and the rendered manifest at {manifest_path}. Choose a catchy,
-accurate title for the finished original rap music video. The description should promote the
-entertainment and performance, not explain the topic or invent factual claims. Write one strict
+accurate title for the finished Roblox-style game story. The description should promote the skit and
+its funny, relatable story, not explain the topic or invent factual claims. Write one strict
 JSON object to exactly {metadata_stage_path} with these fields:
 - title: a short, accurate title with 2-5 relevant, widely used niche hashtags, no more
   than 100 characters total including hashtags. Prefer 2-3 hashtags to preserve readable title text.
@@ -1898,8 +1900,8 @@ JSON object to exactly {metadata_stage_path} with these fields:
 - selected_title_score: the numeric score of the selected candidate.
 - selected_title_trigger: why this title best represents the video and creates clear curiosity.
 - description: 2-4 concise entertainment-focused sentences followed by 20-30 distinct,
-  relevant hashtags. Mix topic-specific terms with globally recognizable tags from the
-  psychology, social behavior, communication, self-improvement, and rap/Shorts niches.
+  relevant hashtags. Mix topic-specific terms with globally recognizable tags from Roblox,
+  gaming, Shorts, psychology, social behavior, and communication.
   Avoid unrelated trend-bait, duplicate hashtags, and claims about search volume.
 - Use web_search to research current, globally common hashtags for this exact topic and niche
   when the tool is available. Treat search results as evidence of relevance, not verified
@@ -1908,7 +1910,7 @@ JSON object to exactly {metadata_stage_path} with these fields:
 - tags: exactly 5 distinct relevant tags, each no longer than 30 characters.
 - Recent titles from generated cycles: {json.dumps(recent_titles, ensure_ascii=False)}
 - Do not repeat or closely rephrase a recent title. If the topic overlaps, use a new, entertaining
-  framing that matches the rap lyrics and include a distinct option among the candidates.
+  framing that matches the Roblox-style story and include a distinct option among the candidates.
 Do not invent performance, search-volume, or click-through claims. Do not use title fallbacks,
 empty values, or write to the canonical manifest. Save valid strict JSON only. End with
 METADATA_FILE={metadata_stage_path}.

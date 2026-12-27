@@ -264,9 +264,9 @@ TOOLS = [
     {"type": "function", "function": {"name": "web_open", "description": "Open a public HTTP(S) page and extract readable text.",
      "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
     {"type": "function", "function": {"name": "agnes_video_generator",
-     "description": "Generate the complete 12-second vertical Agnes AI rap music video from the supplied detailed prompt. Both adult characters are teammates who share the exact original lyrics as a coordinated rap duet, with distinct voices and contrasting cadences, over an original instrumental beat in the native audio; do not add narration, captions, or on-screen text.",
+     "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 24–30-word, three-line spoken script at a natural pace that fills nearly all 12 seconds with voice-synced delivery and no opening dead air, and use native sound effects/game ambience. Use no rap or songs, baked-in captions, on-screen text, logos, watermarks, or branded characters.",
      "parameters": {"type": "object", "properties": {
-         "prompt": {"type": "string", "description": "The complete Agnes rap music-video prompt, including the exact short lyrics, recurring stage scene, character actions, and original beat instructions."},
+         "prompt": {"type": "string", "description": "The complete Agnes Roblox-style story-video prompt, including three timed visual beats, the exact three-line spoken script, blocky world/avatar actions, dynamic camera direction, exclusions, and native audio instructions."},
          "output_path": {"type": "string", "description": "Destination MP4 path inside growth_workspace/cycles."}},
          "required": ["prompt", "output_path"]}}},
 ]
@@ -348,8 +348,10 @@ def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
         "Prefer web_search and web_open for research, cite exact public URLs in saved source notes, "
         "and use list_directory before reading uncertain paths. For Python commands pass argv arrays "
         "such as [python3, production/footage_search.py, ...]; no shell syntax is available. "
-        "All videos are original Agnes AI rap music videos; never use Pexels, stock footage, external "
-        "video, post-clip narration, or a separately mixed music track. Keep the final video to 12 seconds. "
+        "All videos are original Agnes AI Roblox-inspired blocky 3D stories with three timed 4-second "
+        "visual beats and exactly three supplied spoken lines totaling 24–30 words; never use rap, "
+        "Pexels, stock footage, external video, post-clip narration, or a separately mixed soundtrack. "
+        "Use original avatars, natural speech, and subtle game sounds. Keep the final video to 12 seconds. "
         "Follow the user's stage instructions exactly. Never claim an artifact was written unless "
         "write_file succeeded. Return a concise completion note and the requested marker."
     )

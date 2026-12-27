@@ -532,12 +532,12 @@ def _cycle_local_file(value, cycle_dir, label):
     return path
 
 
-def _render_agnes_music_video(project_file, data):
+def _render_agnes_roblox_story(project_file, data):
     cycle_dir = Path(project_file).resolve().parent
     visual = data.get("visual_generation")
     if not isinstance(visual, dict) or visual.get("provider") != "Agnes AI":
-        raise ValueError("Agnes rap manifest must identify its video provider")
-    script = _cycle_local_file(data.get("script_path"), cycle_dir, "rap lyrics")
+        raise ValueError("Agnes Roblox story manifest must identify its video provider")
+    script = _cycle_local_file(data.get("script_path"), cycle_dir, "spoken story script")
     prompt = _cycle_local_file(visual.get("prompt_file"), cycle_dir, "Agnes prompt")
     source = _cycle_local_file(visual.get("source_video"), cycle_dir, "Agnes source video")
     if not prompt.read_text(encoding="utf-8").strip():
@@ -545,10 +545,10 @@ def _render_agnes_music_video(project_file, data):
     clips = data.get("clips")
     if (not isinstance(clips, list) or len(clips) != 1
             or Path(str(clips[0].get("path", ""))).resolve() != source):
-        raise ValueError("Agnes rap manifest must contain exactly its generated source video")
-    lyrics = [line.strip() for line in script.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if len(lyrics) != 4:
-        raise ValueError("Agnes rap manifest must contain exactly four lyric lines")
+        raise ValueError("Agnes Roblox story manifest must contain exactly its generated source video")
+    story_lines = [line.strip() for line in script.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if len(story_lines) != 3:
+        raise ValueError("Agnes Roblox story manifest must contain exactly three spoken lines")
     prompt.read_text(encoding="utf-8")
 
     source_info = probe(source)
@@ -562,7 +562,7 @@ def _render_agnes_music_video(project_file, data):
         "-show_entries", "stream=index", "-of", "json", str(source),
     ])
     if not json.loads(source_audio.stdout or "{}").get("streams"):
-        raise ValueError("Agnes source is missing its native rap-and-beat audio")
+        raise ValueError("Agnes source is missing its native speech/game audio")
 
     output = _validate_output_path(project_file, data.get("output", "final_video.mp4"))
     run([
@@ -581,14 +581,14 @@ def _render_agnes_music_video(project_file, data):
         str(output),
     ])
     if not output.is_file():
-        raise FileNotFoundError("FFmpeg did not create the Agnes rap video")
+        raise FileNotFoundError("FFmpeg did not create the Agnes Roblox story video")
     final_info = probe(output)
     final_duration = probe_duration(output)
     if (final_info["width"], final_info["height"], final_info["codec_name"]) != (
             TARGET_W, TARGET_H, "h264"):
         raise ValueError("rendered Agnes video must be 1080x1920 H.264")
     if final_duration <= 0 or final_duration > 12:
-        raise ValueError(f"rendered Agnes rap video exceeds 12 seconds: {final_duration:.3f}s")
+        raise ValueError(f"rendered Agnes Roblox story exceeds 12 seconds: {final_duration:.3f}s")
     final_audio = run([
         "ffprobe", "-v", "error", "-select_streams", "a:0",
         "-show_entries", "stream=index", "-of", "json", str(output),
@@ -600,7 +600,7 @@ def _render_agnes_music_video(project_file, data):
     data["output_duration_s"] = final_duration
     data["narration"] = None
     data["music"] = None
-    data["audio_source"] = "Agnes native rap and original beat"
+    data["audio_source"] = "Agnes native dialogue and game ambience"
     data["artifact_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
     data["rendered_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     manifest_temp = Path(project_file).with_suffix(Path(project_file).suffix + ".tmp")
@@ -631,8 +631,8 @@ def _edit_once(project_file):
 
     if not clips:
         raise ValueError("Project contains no video clips.")
-    if data.get("production_format") == "agnes_rap_music_video":
-        return _render_agnes_music_video(project_file, data)
+    if data.get("production_format") == "agnes_roblox_story":
+        return _render_agnes_roblox_story(project_file, data)
 
     narration_evidence = validate_cycle_narration(project_file, data)
     narration = narration_evidence["audio"]
@@ -867,7 +867,7 @@ def edit(project_file):
         raise ValueError("canonical manifest cycle_id must match its cycle directory")
     # Fail before incrementing the render ledger or entering the bounded render
     # retry path. Narration generation/validation failures are never render retries.
-    if data.get("production_format") != "agnes_rap_music_video":
+    if data.get("production_format") != "agnes_roblox_story":
         validate_cycle_narration(project_file, data)
     ledger = project_file.parent / "render_attempts.json"
     try:

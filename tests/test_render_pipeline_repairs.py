@@ -269,9 +269,9 @@ class RenderRepairTests(unittest.TestCase):
             script.write_text("changed words")
             self.assertFalse(narration_cache_valid(script, output, VOICE))
 
-    def test_agnes_rap_render_preserves_native_audio_without_tts_or_music_mix(self):
+    def test_agnes_roblox_render_preserves_native_dialogue_and_game_audio(self):
         with tempfile.TemporaryDirectory() as td:
-            cycle = Path(td) / "cycle-rap"
+            cycle = Path(td) / "cycle-roblox"
             cycle.mkdir()
             script = cycle / "script.txt"
             prompt = cycle / "agnes_video_prompt.txt"
@@ -279,16 +279,15 @@ class RenderRepairTests(unittest.TestCase):
             output = cycle / "final_video.mp4"
             manifest = cycle / "project.json"
             script.write_text(
-                "Spotlight steals your scene\n"
-                "Now the room knows your name\n"
-                "Wait, that spotlight's just a flame\n"
-                "Pass that mic, spark the game\n"
+                "The obby looked easy until the floor moved\n"
+                "My friend missed the checkpoint and laughed\n"
+                "We made the jump together and reached the finish\n"
             )
-            prompt.write_text("Agnes two-rapper stage prompt")
+            prompt.write_text("Agnes Roblox-style blocky game story prompt")
             source.write_bytes(b"source")
             manifest.write_text(json.dumps({
                 "cycle_id": cycle.name,
-                "production_format": "agnes_rap_music_video",
+                "production_format": "agnes_roblox_story",
                 "script_path": str(script),
                 "narration": None,
                 "music": None,
@@ -310,7 +309,7 @@ class RenderRepairTests(unittest.TestCase):
                 return type("Result", (), {"stdout": '{"streams":[{"index":0}]}'})()
 
             with patch.object(editor, "validate_cycle_narration",
-                              side_effect=AssertionError("rap videos must not use TTS")), \
+                              side_effect=AssertionError("native story audio must be preserved")), \
                  patch.object(editor, "run", side_effect=fake_run), \
                  patch.object(editor, "probe", side_effect=[
                      {"width": 720, "height": 1280, "codec_name": "h264"},
@@ -328,20 +327,22 @@ class RenderRepairTests(unittest.TestCase):
             self.assertEqual(ffmpeg.count("-i"), 1)
             saved = json.loads(manifest.read_text())
             self.assertIsNone(saved["narration"])
-            self.assertEqual(saved["audio_source"], "Agnes native rap and original beat")
+            self.assertEqual(saved["audio_source"], "Agnes native dialogue and game ambience")
             self.assertEqual(saved["output_duration_s"], 12.0)
 
-    def test_agnes_rap_render_rejects_output_over_twelve_seconds(self):
+    def test_agnes_roblox_render_rejects_output_over_twelve_seconds(self):
         with tempfile.TemporaryDirectory() as td:
-            cycle = Path(td) / "cycle-rap"
+            cycle = Path(td) / "cycle-roblox"
             cycle.mkdir()
             script, prompt = cycle / "script.txt", cycle / "agnes_video_prompt.txt"
             source, output, manifest = cycle / "agnes_source.mp4", cycle / "final.mp4", cycle / "project.json"
-            script.write_text("One two three four\nFive six seven eight\nNine ten eleven twelve\nThirteen fourteen fifteen sixteen\n")
+            script.write_text("The obby looked easy until the floor moved\n"
+                              "My friend missed the checkpoint and laughed\n"
+                              "We made the jump together and reached the finish\n")
             prompt.write_text("Agnes prompt")
             source.write_bytes(b"source")
             manifest.write_text(json.dumps({
-                "cycle_id": cycle.name, "production_format": "agnes_rap_music_video",
+                "cycle_id": cycle.name, "production_format": "agnes_roblox_story",
                 "script_path": str(script), "output": str(output), "clips": [{"path": str(source)}],
                 "visual_generation": {"provider": "Agnes AI", "source_video": str(source),
                                       "prompt_file": str(prompt)},

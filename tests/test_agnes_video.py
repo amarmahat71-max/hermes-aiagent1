@@ -110,7 +110,7 @@ class AgnesVideoClientTests(unittest.TestCase):
 
 
 class AgnesProductionFallbackTests(unittest.TestCase):
-    def test_successful_agnes_rap_uses_fixed_stage_prompt_and_native_audio(self):
+    def test_successful_agnes_roblox_story_uses_blocky_game_prompt_and_native_audio(self):
         import orchestrator
 
         with tempfile.TemporaryDirectory() as temp:
@@ -122,13 +122,14 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             manifest = cycle / "project.json"
             output = cycle / "final.mp4"
             research.write_text("{}", encoding="utf-8")
-            strategy.write_text(json.dumps({"selected_hook": "Spotlight steals your scene"}),
+            strategy.write_text(json.dumps({
+                "selected_hook": "In this town, your shadow goes to school for you.",
+            }),
                                 encoding="utf-8")
             script.write_text(
-                "Spotlight steals your scene\n"
-                "Now the room knows your name\n"
-                "Wait, that spotlight's just a flame\n"
-                "Pass that mic, spark the game\n",
+                "In this town, your shadow goes to school for you.\n"
+                "Today my shadow got detention for falling asleep.\n"
+                "Now I have to stay invisible until five.\n",
                 encoding="utf-8",
             )
             manifest.write_text(json.dumps({
@@ -156,7 +157,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                      returncode=0, stdout='{"streams":[{"index":0}]}', stderr="")), \
                  patch.object(orchestrator, "probe_footage",
                               return_value=(12.0, 720, 1280, "vertical")):
-                used_agnes = orchestrator._try_agnes_music_video(
+                used_agnes = orchestrator._try_agnes_roblox_video(
                     "common context", selected_topic="Social cues",
                     research_path=research, strategy_path=strategy,
                     script_path=script, manifest_path=manifest, output_path=output,
@@ -164,7 +165,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
 
             project = json.loads(manifest.read_text(encoding="utf-8"))
             self.assertTrue(used_agnes)
-            self.assertEqual(project["production_format"], "agnes_rap_music_video")
+            self.assertEqual(project["production_format"], "agnes_roblox_story")
             self.assertEqual(project["visual_generation"]["provider"], "Agnes AI")
             self.assertEqual(Path(project["clips"][0]["path"]).name, "agnes_source.mp4")
             self.assertIsNone(project["narration"])
@@ -172,24 +173,29 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             self.assertEqual(project["audio_plan"]["audio_source"], "agnes_native")
             prompt_request = stage.call_args.args[1]
             self.assertIn("12-second", prompt_request)
-            self.assertIn("original hip-hop beat", prompt_request)
+            self.assertIn("Roblox-inspired", prompt_request)
+            self.assertIn("[0-4s]", prompt_request)
+            self.assertIn("[4-8s]", prompt_request)
+            self.assertIn("[8-12s]", prompt_request)
+            self.assertIn("zero dead air", prompt_request)
             saved_prompt = (cycle / "agnes_video_prompt.txt").read_text(encoding="utf-8")
-            self.assertIn("Two adult animated rappers are longtime teammates", saved_prompt)
-            self.assertIn("line 2 handed to the right rapper", saved_prompt)
-            self.assertIn("line 4 shared by both", saved_prompt)
-            self.assertIn("shared journey", saved_prompt)
-            self.assertIn("laid-back half-time", saved_prompt)
-            self.assertIn("Spotlight steals your scene", saved_prompt)
+            self.assertIn("stylized 3D blocky animation", saved_prompt)
+            self.assertIn("natural conversational speech", saved_prompt)
+            self.assertIn("no rap", saved_prompt)
+            self.assertIn("In this town, your shadow goes to school for you.", saved_prompt)
+            self.assertIn("Today my shadow got detention for falling asleep.", saved_prompt)
+            self.assertIn("Now I have to stay invisible until five.", saved_prompt)
 
-    def test_agent_tool_contract_requires_a_team_rap_duet(self):
+    def test_agent_tool_contract_requires_roblox_style_story(self):
         import agent_runtime
 
         tool = next(
             item["function"] for item in agent_runtime.TOOLS
             if item.get("function", {}).get("name") == "agnes_video_generator"
         )
-        self.assertIn("coordinated rap duet", tool["description"])
-        self.assertIn("distinct voices", tool["description"])
+        self.assertIn("Roblox-inspired blocky 3D story", tool["description"])
+        self.assertIn("exact 24–30-word, three-line spoken script", tool["description"])
+        self.assertIn("no rap", tool["description"])
 
     def test_agnes_failure_stops_without_pexels_or_storyboard_fallback(self):
         import orchestrator
@@ -200,13 +206,14 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             research, strategy = cycle / "research.json", cycle / "strategy.json"
             script, manifest, output = cycle / "script.txt", cycle / "project.json", cycle / "final.mp4"
             research.write_text("{}", encoding="utf-8")
-            strategy.write_text(json.dumps({"selected_hook": "Spotlight steals your scene"}),
+            strategy.write_text(json.dumps({
+                "selected_hook": "In this town, your shadow goes to school for you.",
+            }),
                                 encoding="utf-8")
             script.write_text(
-                "Spotlight steals your scene\n"
-                "Now the room knows your name\n"
-                "Wait, that spotlight's just a flame\n"
-                "Pass that mic, spark the game\n",
+                "In this town, your shadow goes to school for you.\n"
+                "Today my shadow got detention for falling asleep.\n"
+                "Now I have to stay invisible until five.\n",
                 encoding="utf-8",
             )
             manifest.write_text(json.dumps({
@@ -226,7 +233,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                  patch.object(orchestrator, "run_hermes", return_value=None), \
                  patch.object(orchestrator.agent_runtime, "LAST_AGENT_ERROR", "service unavailable"), \
                  patch.object(orchestrator, "log") as log:
-                used_agnes = orchestrator._try_agnes_music_video(
+                used_agnes = orchestrator._try_agnes_roblox_video(
                     "common context", selected_topic="Social cues",
                     research_path=research, strategy_path=strategy,
                     script_path=script, manifest_path=manifest, output_path=output,
@@ -237,8 +244,8 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             self.assertIn("AGNES_VIDEO=FAILED; no Pexels", log.call_args.args[0])
 
 
-class RapLyricsGuardTests(unittest.TestCase):
-    def test_loads_selected_hook_before_prompting_for_lyrics(self):
+class RobloxStoryScriptGuardTests(unittest.TestCase):
+    def test_loads_selected_hook_before_prompting_for_story(self):
         import orchestrator
 
         with tempfile.TemporaryDirectory() as temp:
@@ -261,42 +268,59 @@ class RapLyricsGuardTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing selected_hook"):
                 orchestrator._load_content_strategy(strategy_path)
 
-    def test_accepts_four_short_lines_starting_with_selected_hook(self):
+    def test_accepts_three_short_story_lines_starting_with_selected_hook(self):
         import orchestrator
 
         with tempfile.TemporaryDirectory() as temp:
             script = Path(temp) / "script.txt"
             strategy = Path(temp) / "strategy.json"
-            hook = "Spotlight hits, now we own this whole scene"
+            hook = "In this town, your shadow goes to school for you."
             strategy.write_text(json.dumps({"selected_hook": hook}))
             script.write_text(
                 f"{hook}\n"
-                "Two step, bass knocks, we glide across the stage\n"
-                "Quick flow, then half time, let the backbeat breathe\n"
-                "Crowd jumps when the bright lights catch our names\n",
+                "Today my shadow got detention for falling asleep.\n"
+                "Now I have to stay invisible until five.\n",
                 encoding="utf-8",
             )
-            self.assertTrue(orchestrator._enforce_rap_script(script, strategy))
+            self.assertTrue(orchestrator._enforce_story_script(script, strategy))
 
-    def test_rejects_long_lyrics_instead_of_sending_them_to_agnes(self):
+    def test_rewrites_too_short_story_that_would_leave_dead_air(self):
         import orchestrator
 
         with tempfile.TemporaryDirectory() as temp:
             script = Path(temp) / "script.txt"
             strategy = Path(temp) / "strategy.json"
-            hook = "Spotlight hits, now we own this whole scene"
+            hook = "The obby looked easy until the floor moved"
             strategy.write_text(json.dumps({"selected_hook": hook}))
             script.write_text(
                 f"{hook}\n"
-                "Two step, bass knocks, we glide across the whole bright stage tonight\n"
-                "Quick flow, then half time, let the backbeat breathe\n"
-                "Crowd jumps when the bright lights catch our names\n",
+                "My friend missed that checkpoint again\n"
+                "We reached the finish line together\n",
                 encoding="utf-8",
             )
             with patch.object(orchestrator, "_run_cycle_stage", return_value=None) as correction:
-                self.assertFalse(orchestrator._enforce_rap_script(script, strategy))
+                self.assertFalse(orchestrator._enforce_story_script(script, strategy))
             correction.assert_called_once()
-            self.assertIn("four lyric lines", correction.call_args.args[1])
+            self.assertIn("24–30 words total", correction.call_args.args[1])
+
+    def test_rejects_overlong_story_instead_of_sending_it_to_agnes(self):
+        import orchestrator
+
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp) / "script.txt"
+            strategy = Path(temp) / "strategy.json"
+            hook = "The obby looked easy until the floor moved"
+            strategy.write_text(json.dumps({"selected_hook": hook}))
+            script.write_text(
+                f"{hook}\n"
+                "My friend rushed ahead and missed the checkpoint again but then kept going\n"
+                "We made the jump together and reached the finish\n",
+                encoding="utf-8",
+            )
+            with patch.object(orchestrator, "_run_cycle_stage", return_value=None) as correction:
+                self.assertFalse(orchestrator._enforce_story_script(script, strategy))
+            correction.assert_called_once()
+            self.assertIn("three short lines", correction.call_args.args[1])
 
 
 if __name__ == "__main__":

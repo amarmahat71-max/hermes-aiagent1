@@ -268,6 +268,7 @@ jobs:
             publishing_coordinator.py
             youtube_scheduler.py
             continuous_agent.py
+            growth_workspace/GOAL.md
             growth_workspace/scheduler.json
             audio/music_config.json
             research/daily_trend_manager.py

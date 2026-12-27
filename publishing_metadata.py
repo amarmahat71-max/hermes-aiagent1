@@ -10,11 +10,12 @@ MIN_TITLE_HASHTAGS = 2
 MAX_TITLE_HASHTAGS = 5
 
 CORE_DESCRIPTION_HASHTAGS = (
+    "#roblox", "#gaming", "#robloxshorts", "#gamingstories",
     "#shorts", "#psychology", "#psychologyfacts", "#socialpsychology",
     "#socialskills", "#humanbehavior", "#communication", "#relationships",
     "#selfimprovement", "#personalgrowth", "#mindset", "#emotionalintelligence",
     "#bodylanguage", "#confidence", "#socialbehavior", "#lifeadvice",
-    "#motivation", "#rap", "#hiphop", "#music",
+    "#roleplay", "#obby", "#gamingcommunity",
 )
 
 
@@ -74,7 +75,7 @@ def ensure_title_hashtags(title):
             seen.add(hashtag.casefold())
         if len(hashtags) == MAX_TITLE_HASHTAGS:
             break
-    for hashtag in ("#shorts", "#psychology", "#socialskills"):
+    for hashtag in ("#shorts", "#roblox", "#gaming"):
         if hashtag.casefold() not in seen:
             hashtags.append(hashtag)
             seen.add(hashtag.casefold())

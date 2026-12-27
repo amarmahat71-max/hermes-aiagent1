@@ -31,18 +31,15 @@ relationships, communication, social dynamics, and practical social skills.
 
 ## 4. SCRIPT GENERATION RULES
 
-Target initial runtime: 20–35 seconds.
+Target runtime: exactly 12 seconds.
 
-Target narration: approximately 45–75 words, adjusted to natural speech.
+Target narration: 24–30 words, paced to fill nearly the full runtime at natural speech speed.
 
 Every script must contain:
 
-1. Immediate viewer-focused hook.
-2. A challenge, relatable situation, or curiosity gap.
-3. A concrete visual demonstration.
-4. A clear explanation.
-5. A satisfying payoff.
-6. A natural ending that reinforces channel identity.
+1. An immediate visual and spoken hook that establishes the premise.
+2. A relatable complication with a clear character reaction.
+3. A funny, satisfying visual payoff.
 
 Reject:
 - "Did you know?"
@@ -54,17 +51,18 @@ Reject:
 
 The opening visual must support the spoken hook.
 
-### Agnes rap Shorts
+### Roblox-inspired Shorts
 
-The current Agnes format is a 12-second four-line rap duet, not the longer narration
-format above. Treat both animated rappers as one team with a shared origin-to-payoff
-story: early grind or setbacks, effort together, momentum, then an earned win.
-Give each performer substantial vocal time; a silent second rapper is not acceptable.
-Write the lines for a clear handoff between voices and a united final payoff. Vary
-cadence intentionally across bars (for example: steady punch, laid-back half-time,
-quick syncopated burst, team finish), with breath space and beat changes so delivery
-does not feel flat. Keep lyrics original, clear, entertaining, and within the strict
-four-line/word-count limits enforced by production.
+The current Agnes format is exactly 12 seconds, vertical 9:16 at 720P, in a polished
+Roblox-inspired blocky 3D style. Write exactly three natural spoken lines (24–30
+spoken words total, 6–12 words per line), aligned one-to-one with the timed visual
+beats [0-4s], [4-8s], and [8-12s]. Establish the premise, show a complication, then
+land a funny visual payoff. Make the narration fill nearly all 12 seconds at a clear,
+lively conversational pace, with no opening dead air. Use vivid settings, expressive faces, dynamic camera
+movement, voice-synced delivery with no opening dead air, and crisp native sound
+effects. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces,
+and static camera. Use original characters and assets; do not write rap, lyrics, or
+music-video scripts.
 
 ## 5. DEDUPLICATION
 
