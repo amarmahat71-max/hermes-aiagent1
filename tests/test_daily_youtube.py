@@ -3,13 +3,14 @@ import contextlib
 import io
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from daily_upload_ledger import DailyLedgerError, DailyUploadBlocked, DailyUploadLedger
+from production.publish_slots import next_available_publish_slot
 from scripts import daily_youtube
 from scripts.daily_youtube import _reconcile, _state_from_upload_history
 
@@ -70,6 +71,22 @@ class DailyReconciliationTests(unittest.TestCase):
         })
         youtube = FakeYouTube([])
         _reconcile(self.ledger, youtube, [])
+        self.assertEqual(self.ledger.entry(day)["status"], "uncertain")
+        with self.assertRaises(DailyUploadBlocked):
+            self.ledger.begin_upload(day, "run-b", ["old-id"], {"title": "retry"})
+
+    def test_unavailable_new_video_metadata_keeps_reserved_slot_uncertain(self):
+        day, run = "2026-11-29", "run-a"
+        self.ledger.reserve_run(day, run, ["old-id"])
+        unavailable = {
+            "id": "unavail1234",
+            "publishedAt": "2026-11-29T08:30:00Z",
+            "snippet": {"publishedAt": "2026-11-29T08:30:00Z"},
+            "_history_incomplete": True,
+        }
+
+        _reconcile(self.ledger, FakeYouTube([]), [unavailable])
+
         self.assertEqual(self.ledger.entry(day)["status"], "uncertain")
         with self.assertRaises(DailyUploadBlocked):
             self.ledger.begin_upload(day, "run-b", ["old-id"], {"title": "retry"})
@@ -220,6 +237,35 @@ class DailyLedgerRecoveryTests(unittest.TestCase):
         state = _state_from_upload_history([video, next_day], "2026-11-28")
         self.assertIn("2026-11-28", state["days"])
         self.assertIn("2026-11-28#evening", state["days"])
+
+    def test_incomplete_history_blocks_the_nearest_publish_slot(self):
+        unavailable = {
+            "id": "unavail1234",
+            "publishedAt": "2026-11-28T08:30:00Z",
+            "_history_incomplete": True,
+        }
+        selected = next_available_publish_slot(
+            {"timezone": "Europe/London", "publish_times_local": ["09:00", "18:00"],
+             "target_uploads_per_day": 2, "minimum_publish_gap_hours": 0},
+            [unavailable],
+            {},
+            now=datetime(2026, 11, 28, 6, 0, tzinfo=timezone.utc),
+            requested_slot="morning",
+        )
+
+        self.assertEqual(selected["slot"], "evening")
+
+    def test_unavailable_upload_metadata_recovers_as_uncertain(self):
+        video = self._video("abcdefghijk", "Existing upload", "Description", None,
+                            "2026-11-28T08:30:00Z")
+        video["_history_incomplete"] = True
+
+        state = _state_from_upload_history([video], "2026-11-28")
+
+        entry = state["days"]["2026-11-28"]
+        self.assertEqual(entry["status"], "uncertain")
+        self.assertIsNone(entry["video_id"])
+        self.assertEqual(entry["uncertainty"]["candidate_video_ids"], ["abcdefghijk"])
 
     def test_multiple_same_day_uploads_during_bootstrap_block_another_attempt(self):
         now = datetime.now(ZoneInfo("Europe/London")).replace(

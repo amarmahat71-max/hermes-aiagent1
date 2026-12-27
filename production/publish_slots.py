@@ -95,6 +95,9 @@ def next_available_publish_slot(config: dict, history_records: list[dict],
         match = next((slot for value, slot in times if value == local_time), None)
         if match:
             occupied_slots.add((local.date().isoformat(), match))
+        elif record.get("_history_incomplete"):
+            inferred = slot_for_publish_at(local, config)
+            occupied_slots.add((inferred["day"], inferred["slot"]))
 
     blocked_slots: set[tuple[str, str]] = set()
     slot_local_times = {slot: time_text for time_text, slot in times}

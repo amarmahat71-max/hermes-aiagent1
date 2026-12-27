@@ -57,8 +57,13 @@ class FakeYouTube:
             }}]})
         if "playlistId" in kwargs:
             ids = self.video_ids
-            return FakeRequest({"items": [{"contentDetails": {"videoId": video_id}}
-                                           for video_id in ids]})
+            return FakeRequest({"items": [
+                {
+                    "contentDetails": {"videoId": video_id},
+                    "snippet": {"publishedAt": "2026-11-28T18:15:00Z"},
+                }
+                for video_id in ids
+            ]})
         requested = set(str(kwargs.get("id", "")).split(","))
         items = [self.video] if self.video and self.video.get("id") in requested else []
         return FakeRequest({"items": items})
@@ -145,6 +150,23 @@ class YouTubeSchedulerDailyLedgerTests(unittest.TestCase):
         videos = scheduler.recent_channel_videos(api)
         self.assertEqual([item["id"] for item in videos], ["abcdefghijk"])
         self.assertEqual(videos[0]["snippet"]["title"], "Mock title")
+
+    def test_upload_history_preserves_playlist_ids_without_video_metadata(self):
+        scheduler = load_scheduler_with_google_stubs()
+        api = FakeYouTube()
+        api.video_ids.extend(["abcdefghijk", "unavail1234"])
+        api.video = {
+            "id": "abcdefghijk",
+            "snippet": {"title": "Mock title", "description": "Mock description",
+                        "publishedAt": "2026-11-28T18:15:00Z"},
+            "status": {"privacyStatus": "private"},
+        }
+
+        videos = scheduler.recent_channel_videos(api)
+
+        unavailable = next(video for video in videos if video["id"] == "unavail1234")
+        self.assertTrue(unavailable["_history_incomplete"])
+        self.assertEqual(unavailable["publishedAt"], "2026-11-28T18:15:00Z")
 
 
 if __name__ == "__main__":

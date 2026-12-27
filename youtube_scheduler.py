@@ -83,10 +83,11 @@ def recent_channel_videos(youtube) -> list[dict]:
     except (KeyError, IndexError, TypeError) as exc:
         raise RuntimeError("YouTube response omitted the authenticated uploads playlist") from exc
     video_ids: list[str] = []
+    playlist_metadata: dict[str, dict] = {}
     page_token = None
     while True:
         page = youtube.playlistItems().list(
-            part="contentDetails", playlistId=uploads_playlist,
+            part="contentDetails,snippet", playlistId=uploads_playlist,
             maxResults=50, pageToken=page_token,
         ).execute()
         items = page.get("items") if isinstance(page, dict) else None
@@ -98,6 +99,8 @@ def recent_channel_videos(youtube) -> list[dict]:
             if not isinstance(video_id, str) or not video_id:
                 raise RuntimeError("YouTube uploads history contains an item without a video ID")
             video_ids.append(video_id)
+            snippet = item.get("snippet")
+            playlist_metadata[video_id] = snippet if isinstance(snippet, dict) else {}
         page_token = page.get("nextPageToken")
         if not page_token:
             break
@@ -111,8 +114,22 @@ def recent_channel_videos(youtube) -> list[dict]:
             raise RuntimeError("YouTube videos.list history response is incomplete")
         videos.extend(items)
     returned_ids = {video.get("id") for video in videos if isinstance(video, dict)}
-    if set(video_ids) - returned_ids:
-        raise RuntimeError("YouTube omitted one or more uploads from history; reconciliation is incomplete")
+    for video_id in video_ids:
+        if video_id in returned_ids:
+            continue
+        added_at = playlist_metadata[video_id].get("publishedAt")
+        if not isinstance(added_at, str) or not added_at:
+            raise RuntimeError(
+                "YouTube omitted an upload and its playlist item has no timestamp; "
+                "reconciliation is incomplete"
+            )
+        # Keep unavailable uploads visible to ledger reconciliation and slot selection.
+        videos.append({
+            "id": video_id,
+            "publishedAt": added_at,
+            "snippet": {"publishedAt": added_at},
+            "_history_incomplete": True,
+        })
     return videos
 
 

@@ -162,21 +162,29 @@ def _state_from_upload_history(videos: list[dict[str, Any]], current_day: str) -
     }
     for (day, slot), entries in grouped.items():
         ids = sorted({str(video["id"]) for video in entries})
+        unavailable_ids = sorted({
+            str(video["id"]) for video in entries if video.get("_history_incomplete")
+        })
         key = DailyUploadLedger.slot_key(day, slot)
         data["days"][key] = {
-            "status": "succeeded" if len(ids) == 1 else "uncertain",
+            "status": "succeeded" if len(ids) == 1 and not unavailable_ids else "uncertain",
             "run_id": f"history-recovery:{ids[0]}",
-            "video_id": ids[0] if len(ids) == 1 else None,
+            "video_id": ids[0] if len(ids) == 1 and not unavailable_ids else None,
             "recovered_video_ids": ids,
             "baseline_video_ids": [],
             "upload_attempt": None,
             "confirmation": {
-                "source": "complete YouTube uploads playlist",
+                "source": "YouTube uploads playlist",
                 "recovered": True,
                 "observed_video_count": len(ids),
             },
         }
-        if len(ids) != 1:
+        if unavailable_ids:
+            data["days"][key]["uncertainty"] = {
+                "reason": "video metadata was unavailable during YouTube history recovery",
+                "candidate_video_ids": unavailable_ids,
+            }
+        elif len(ids) != 1:
             data["days"][key]["uncertainty"] = {
                 "reason": "multiple uploads were found for this local publishing slot during ledger recovery",
                 "candidate_video_ids": ids,
