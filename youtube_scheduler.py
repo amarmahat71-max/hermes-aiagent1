@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -28,6 +29,19 @@ TOKEN = BASE / "token.json"
 SCOPES = ["https://www.googleapis.com/auth/youtube"]
 UPLOAD_HISTORY = BASE / "upload_history.json"
 PUBLISH_TIMEZONE = ZoneInfo("Europe/London")
+
+
+def _execute_with_retry(request, operation: str):
+    """Execute a read-only YouTube API request with bounded transient retries."""
+    for attempt in range(1, 4):
+        try:
+            return request.execute()
+        except Exception as exc:
+            status = getattr(getattr(exc, "resp", None), "status", None)
+            transient = isinstance(exc, (ConnectionError, TimeoutError)) or status in {429, 500, 502, 503, 504}
+            if not transient or attempt == 3:
+                raise RuntimeError(f"YouTube {operation} failed: {type(exc).__name__}: {exc}") from exc
+            time.sleep(attempt * 2)
 
 
 def normalized_text(value: object) -> str:
@@ -72,9 +86,9 @@ def save_upload_history(history: dict) -> None:
 
 def recent_channel_videos(youtube) -> list[dict]:
     """Fetch recent upload metadata using the low-quota uploads playlist."""
-    channel_response = youtube.channels().list(
+    channel_response = _execute_with_retry(youtube.channels().list(
         part="contentDetails", mine=True, maxResults=1
-    ).execute()
+    ), "channel history lookup")
     channels = channel_response.get("items") if isinstance(channel_response, dict) else None
     if not channels:
         raise RuntimeError("YouTube did not confirm the authenticated channel; history is unavailable")
@@ -85,10 +99,10 @@ def recent_channel_videos(youtube) -> list[dict]:
     video_ids: list[str] = []
     page_token = None
     while True:
-        page = youtube.playlistItems().list(
+        page = _execute_with_retry(youtube.playlistItems().list(
             part="contentDetails", playlistId=uploads_playlist,
             maxResults=50, pageToken=page_token,
-        ).execute()
+        ), "uploads playlist lookup")
         items = page.get("items") if isinstance(page, dict) else None
         if not isinstance(items, list):
             raise RuntimeError("YouTube uploads history response is incomplete")
@@ -103,9 +117,9 @@ def recent_channel_videos(youtube) -> list[dict]:
             break
     videos: list[dict] = []
     for offset in range(0, len(video_ids), 50):
-        response = youtube.videos().list(
+        response = _execute_with_retry(youtube.videos().list(
             part="snippet,status", id=",".join(video_ids[offset:offset + 50])
-        ).execute()
+        ), "upload metadata lookup")
         items = response.get("items") if isinstance(response, dict) else None
         if not isinstance(items, list):
             raise RuntimeError("YouTube videos.list history response is incomplete")
