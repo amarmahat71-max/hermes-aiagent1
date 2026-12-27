@@ -98,6 +98,32 @@ def load_scheduler_with_google_stubs():
 
 
 class YouTubeSchedulerDailyLedgerTests(unittest.TestCase):
+    def test_recent_channel_history_retries_transient_api_failure(self):
+        scheduler = load_scheduler_with_google_stubs()
+
+        class Response:
+            status = 503
+
+        class Http503(Exception):
+            resp = Response()
+
+        class RetryingRequest:
+            def __init__(self):
+                self.calls = 0
+
+            def execute(self):
+                self.calls += 1
+                if self.calls < 3:
+                    raise Http503("backend unavailable")
+                return {"items": []}
+
+        request = RetryingRequest()
+        with patch.object(scheduler.time, "sleep", return_value=None):
+            result = scheduler._execute_with_retry(request, "channel history lookup")
+
+        self.assertEqual(result, {"items": []})
+        self.assertEqual(request.calls, 3)
+
     def test_mocked_youtube_upload_records_confirmed_id_and_blocks_retry(self):
         scheduler = load_scheduler_with_google_stubs()
         api = FakeYouTube()

@@ -201,6 +201,7 @@ class DailyLedgerRecoveryTests(unittest.TestCase):
         code, production, output = self._run_mocked([], history_error=RuntimeError("offline"))
         self.assertEqual(code, 2)
         self.assertIn("RECONCILIATION_ERROR", output)
+        self.assertIn("RuntimeError: offline", output)
         self.assertFalse(self.ledger.path.exists())
         production.assert_not_called()
 
