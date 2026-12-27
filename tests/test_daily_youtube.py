@@ -200,7 +200,7 @@ class DailyLedgerRecoveryTests(unittest.TestCase):
     def test_unavailable_history_leaves_ledger_unrepaired_and_never_starts_production(self):
         code, production, output = self._run_mocked([], history_error=RuntimeError("offline"))
         self.assertEqual(code, 2)
-        self.assertIn("RECONCILIATION_ERROR", output)
+        self.assertIn("RECONCILIATION_ERROR=RuntimeError: offline", output)
         self.assertFalse(self.ledger.path.exists())
         production.assert_not_called()
 
@@ -317,6 +317,12 @@ class CodespaceWorkflowTests(unittest.TestCase):
         self.assertIn("304) started_by_workflow=false", workflow)
         self.assertIn("git status --porcelain -- ${files[*]}", workflow)
         self.assertIn("Refusing to overwrite locally changed daily uploader files", workflow)
+
+    def test_workflow_exposes_safe_reconciliation_mode(self):
+        workflow = (Path(__file__).resolve().parents[1]
+                    / ".github" / "workflows" / "daily-youtube.yml").read_text()
+        self.assertIn("reconcile-only", workflow)
+        self.assertIn("remote_mode=--reconcile-only", workflow)
 
     def test_safe_check_does_not_start_production(self):
         with patch.object(daily_youtube, "_ready", return_value=[]), \

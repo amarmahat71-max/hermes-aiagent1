@@ -301,7 +301,9 @@ def reconcile_only() -> int:
             try:
                 remote = recent_channel_videos(youtube)
             except Exception as exc:
-                print(f"RECONCILIATION_ERROR={type(exc).__name__}; ledger unchanged", file=sys.stderr)
+                detail = f": {exc}" if isinstance(exc, RuntimeError) else ""
+                print(f"RECONCILIATION_ERROR={type(exc).__name__}{detail}; ledger unchanged",
+                      file=sys.stderr)
                 return 2
             _recover_and_reconcile_ledger(youtube, remote)
             LEDGER.validate_read_only()
@@ -336,7 +338,9 @@ def run_daily() -> int:
             try:
                 remote = recent_channel_videos(youtube)
             except Exception as exc:
-                print(f"RECONCILIATION_ERROR={type(exc).__name__}; no production started", file=sys.stderr)
+                detail = f": {exc}" if isinstance(exc, RuntimeError) else ""
+                print(f"RECONCILIATION_ERROR={type(exc).__name__}{detail}; no production started",
+                      file=sys.stderr)
                 return 2
             try:
                 _recover_and_reconcile_ledger(youtube, remote)
