@@ -36,7 +36,7 @@ jobs:
     timeout-minutes: 240
     env:
       GH_TOKEN: ${{ secrets.CODESPACES_TOKEN }}
-      CODESPACE_NAME: laughing-pancake-4qpq7966qqg7f7v6x
+      CODESPACE_NAME: studious-robot-5v74p99xpxwrf4q7v
       DAILY_YOUTUBE_ENABLED: ${{ vars.DAILY_YOUTUBE_ENABLED }}
       RUN_MODE: ${{ github.event_name == 'schedule' && 'production' || github.event.inputs.run_mode || 'dry-run' }}
       UPLOAD_SLOT: ${{ github.event.inputs.upload_slot || 'morning' }}
@@ -116,11 +116,11 @@ jobs:
                   rc=$?
                 fi
               elif output="$(gh codespace ssh --codespace "$CODESPACE_NAME" -- "$@" \
-                2>"$error_file")"; then
-                cat "$error_file" >&2
-                rm -f "$error_file"
-                printf '%s' "$output"
-                return 0
+                  2>"$error_file")"; then
+                  cat "$error_file" >&2
+                  rm -f "$error_file"
+                  printf '%s' "$output"
+                  return 0
               else
                 rc=$?
               fi
