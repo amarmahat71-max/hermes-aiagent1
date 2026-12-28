@@ -293,6 +293,18 @@ jobs:
             if [[ -n "$dirty_files" ]]; then
               echo "Backing up and restoring locally changed daily uploader files:" >&2
               printf '%s\n' "$dirty_files" >&2
+              dirty_tracked_files=()
+              while IFS= read -r status_line; do
+                [[ -n "$status_line" ]] || continue
+                [[ "${status_line:0:2}" == "??" ]] && continue
+                dirty_path="${status_line:3}"
+                [[ -n "$dirty_path" ]] && dirty_tracked_files+=("$dirty_path")
+              done <<< "$dirty_files"
+              restore_command=true
+              if [[ "${#dirty_tracked_files[@]}" -gt 0 ]]; then
+                printf -v dirty_tracked_args '%q ' "${dirty_tracked_files[@]}"
+                restore_command="git restore --source=HEAD --staged --worktree -- ${dirty_tracked_args}"
+              fi
               codespace_ssh_retry "
                 cd /workspace &&
                 backup_root='/workspace/.sync-backup/${GITHUB_SHA}/local-dirty/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}' &&
@@ -305,7 +317,7 @@ jobs:
                         cp -a \"\$file\" \"\$backup_root/\$file\";
                     fi
                   done &&
-                git checkout -- ${files[*]}
+                ${restore_command}
               "
             fi
           else
