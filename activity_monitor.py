@@ -214,13 +214,12 @@ def summarize_tool_result(tool_name: str, result: Any, args: Any = None) -> dict
     if "terminal" in tool_name.lower() and isinstance(public_args.get("command"), str):
         command = public_args["command"].lower()
         operations = (
-            ("FOOTAGE", ("pexels", "footage_search", "footage_downloader")),
             ("NARRATION", ("edge_tts", "edge-tts", "narration")),
             ("RENDER", ("ffmpeg", "video_editor", "render")),
             ("QUALITY", ("ffprobe", "quality", "validate")),
             ("PUBLISHING", ("schedule_video", "publish_youtube", "upload")),
             ("ANALYTICS", ("analytics", "channel_stats", "performance")),
-            ("LEARNING", ("update_learning", "growth_strategy", "creator_script_learner")),
+            ("LEARNING", ("update_learning", "story_seed_selector")),
         )
         for label, needles in operations:
             if any(needle in command for needle in needles):

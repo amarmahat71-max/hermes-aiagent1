@@ -1,43 +1,25 @@
-# Curated Creator Intelligence
+# Random Story Production Architecture
 
-## Topic source
+The project creates original, fictional Roblox-inspired Shorts. Each cycle picks
+an unused story seed, writes three spoken lines, generates one Agnes video, then
+validates metadata and schedules through the shared publishing coordinator.
 
-`research/curated_channels.json` is the only source of approved creator channels.
-It starts empty. Users add, disable, and remove channels by editing JSON. Runtime
-code reads the registry and never adds or approves entries.
+## Story pipeline
 
-`research/creator_intelligence.py` uses yt-dlp from the Hermes agent virtual
-environment to inspect approved channels' public Shorts metadata with downloads
-disabled. It stores only channel/video IDs and names, URL, title, publication date,
-public view count, duration, observation timestamps, and explicit Shorts evidence.
-It does not request media, descriptions, captions, subtitles, scripts, or transcripts.
+1. `story_seed_selector.py` chooses a fresh fictional seed from its local story bank
+   and skips recently used seeds.
+2. `orchestrator.py` asks the model for a strange world rule, escalating
+   complication, and visual payoff. It enforces exactly 19, 20, and 20 words in
+   the three lines, targeting 59 words over 12 seconds (about 4.9 words/second).
+3. Agnes generates the original blocky scene and native audio. The audio prompt
+   asks for the exact narration, game effects, ambience, and one continuous
+   original instrumental background bed at a consistent low level.
+4. The renderer preserves Agnes audio. Publishing keeps its existing artifact,
+   metadata, duplicate, and scheduling safeguards.
 
-The metadata cache is research state, not learning memory. Topic patterns are
-derived from titles, recurrence counts distinct approved channels, and view
-velocity is compared within the same creator against comparable videos. Missing
-and stale data remains unknown and triggers editorial-only fallback. Performance
-is historical public-view evidence, not search volume or predicted future views.
+## Learning and safety
 
-## Selection and production
-
-`topic_selector.select_topic()` preserves the existing editorial rubric and exact
-and similarity duplicate penalties. It combines editorial score (70%) with
-creator evidence (30%) when fresh evidence is available. It rejects topics outside
-the MindDecoded niche and chooses an original angle that is not a close match to
-observed creator titles.
-
-The orchestrator refreshes the metadata cache, calls the selector once, and passes
-the selected topic plus aggregate title-free evidence to the production model.
-The model must keep that exact selected topic in `project.json`; it may write an
-original title, hook, and script for it but may not select a competing topic.
-
-## Persistence and migration
-
-Learning summaries and selected topics are merged by `learning/update_learning.py`
-without triggering an analytics refresh. The renderer routes topic-history
-appends through that mechanism. Existing `learning/topics_used.json`,
-`learning/performance_memory.json`, `learning/growth_strategy.json`,
-`learning/creator_candidates.json`, and
-`learning/creator_script_learning_state.json` are preserved. Broad-search
-candidate data is never treated as user approval. The transcript-based creator
-learner is not called by this architecture.
+The project may compare actual YouTube analytics across similar videos. Story
+seeds are fiction prompts from the local seed bank. Their history is stored in
+`learning/topics_used.json`. Secrets,
+rendered videos, and private publishing state remain local and ignored by Git.

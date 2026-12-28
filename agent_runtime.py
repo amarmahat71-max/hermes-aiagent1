@@ -1,17 +1,12 @@
 """Small, project-owned Nemotron agent with Groq provider failover."""
 from __future__ import annotations
 
-import html
-from html.parser import HTMLParser
 import json
-import ipaddress
-import socket
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
-from urllib.parse import quote_plus, urlparse
 
 import requests
 
@@ -132,12 +127,9 @@ def _run_command(argv: list[str]) -> dict[str, object]:
             raise ValueError("Python is allowed only to run a project script")
         script = _safe_path(argv[1])
         allowed_scripts = {
-            (ROOT / "production" / name).resolve() for name in (
-                "footage_search.py", "footage_usage.py", "footage_catalog.py",
-            )
-        } | {(ROOT / "audio" / "build_music_catalog.py").resolve()}
+        }
         if script not in allowed_scripts:
-            raise ValueError("Python command is limited to the project's footage and music catalog tools")
+            raise ValueError("Python commands are disabled for story-writing stages")
         argv = [sys.executable, str(script), *argv[2:]]
         timeout = 90
     for arg in argv[1:]:
@@ -152,104 +144,6 @@ def _run_command(argv: list[str]) -> dict[str, object]:
             "stderr": result.stderr[-4000:]}
 
 
-class _SearchParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.rows: list[dict[str, str]] = []
-        self._current: dict[str, str] | None = None
-        self._capture: str | None = None
-
-    def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        classes = attrs.get("class", "")
-        if tag == "a" and "result__a" in classes:
-            self._current = {"title": "", "url": attrs.get("href", "")}
-            self._capture = "title"
-        elif self._current and tag in {"a", "div"} and "result__snippet" in classes.split():
-            self._capture = "snippet"
-
-    def handle_data(self, data):
-        if self._current is not None and self._capture:
-            self._current[self._capture] = (self._current.get(self._capture, "") + data).strip()
-
-    def handle_endtag(self, tag):
-        if self._current is not None and tag == "a" and self._capture == "title":
-            self._capture = None
-            if self._current.get("title"):
-                self.rows.append(self._current)
-                self._current = None
-        elif self._capture == "snippet" and tag in {"a", "div"}:
-            self._capture = None
-
-
-def _web_search(query: str, limit: int = 6) -> list[dict[str, str]]:
-    response = requests.get("https://html.duckduckgo.com/html/?q=" + quote_plus(query),
-                            headers={"User-Agent": "Mozilla/5.0 HermesYouTubeResearch/1.0"}, timeout=20)
-    response.raise_for_status()
-    parser = _SearchParser()
-    parser.feed(response.text)
-    return parser.rows[:max(1, min(int(limit), 10))]
-
-
-class _TextParser(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts: list[str] = []
-        self.hidden = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "noscript", "svg"}:
-            self.hidden += 1
-        elif tag in {"p", "div", "li", "h1", "h2", "h3", "br"} and not self.hidden:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in {"script", "style", "noscript", "svg"} and self.hidden:
-            self.hidden -= 1
-
-    def handle_data(self, data):
-        if not self.hidden:
-            value = " ".join(data.split())
-            if value:
-                self.parts.append(value)
-
-
-def _public_url(url: str) -> None:
-    parsed = urlparse(url)
-    host = parsed.hostname
-    if parsed.scheme not in {"http", "https"} or not host or host.casefold() in {"localhost", "metadata.google.internal"}:
-        raise ValueError("web_open accepts only public http or https URLs")
-    try:
-        addresses = {ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(host, parsed.port or 443)}
-        if not addresses or any(not address.is_global for address in addresses):
-            raise ValueError("web_open blocks private or local network addresses")
-    except socket.gaierror as exc:
-        raise ValueError("web_open could not resolve the public hostname") from exc
-
-
-def _web_open(url: str) -> dict[str, str]:
-    current = url
-    response = None
-    for _ in range(6):
-        _public_url(current)
-        response = requests.get(current, headers={"User-Agent": "Mozilla/5.0 HermesYouTubeResearch/1.0"},
-                                timeout=25, allow_redirects=False)
-        if response.is_redirect:
-            target = response.headers.get("Location")
-            if not target:
-                raise ValueError("web page returned an empty redirect")
-            current = requests.compat.urljoin(current, target)
-            continue
-        response.raise_for_status()
-        break
-    else:
-        raise ValueError("too many web redirects")
-    parser = _TextParser()
-    parser.feed(response.text[:2_000_000])
-    text = html.unescape(" ".join(parser.parts))
-    return {"url": response.url, "text": text[:16000]}
-
-
 TOOLS = [
     {"type": "function", "function": {"name": "list_directory", "description": "List files in a project directory before reading one.",
      "parameters": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}}},
@@ -259,12 +153,8 @@ TOOLS = [
      "parameters": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}}},
     {"type": "function", "function": {"name": "run_command", "description": "Run a bounded project command. Supply argv as a list; shell syntax is unavailable.",
      "parameters": {"type": "object", "properties": {"argv": {"type": "array", "items": {"type": "string"}}}, "required": ["argv"]}}},
-    {"type": "function", "function": {"name": "web_search", "description": "Search the public web for factual research. Return source titles and URLs.",
-     "parameters": {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer"}}, "required": ["query"]}}},
-    {"type": "function", "function": {"name": "web_open", "description": "Open a public HTTP(S) page and extract readable text.",
-     "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}},
     {"type": "function", "function": {"name": "agnes_video_generator",
-     "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 24–30-word, three-line spoken script at a natural pace that fills nearly all 12 seconds with voice-synced delivery and no opening dead air, and use native sound effects/game ambience. Use no rap or songs, baked-in captions, on-screen text, logos, watermarks, or branded characters.",
+     "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D random story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 59-word, three-line spoken script at 4.9 words per second with clear voice-synced delivery and no opening dead air, and include native sound effects/game ambience plus exactly one continuous original low-volume instrumental background music bed. Keep the bed consistent from start to finish. Use no baked-in captions, on-screen text, logos, watermarks, or branded characters.",
      "parameters": {"type": "object", "properties": {
          "prompt": {"type": "string", "description": "The complete Agnes Roblox-style story-video prompt, including three timed visual beats, the exact three-line spoken script, blocky world/avatar actions, dynamic camera direction, exclusions, and native audio instructions."},
          "output_path": {"type": "string", "description": "Destination MP4 path inside growth_workspace/cycles."}},
@@ -292,7 +182,6 @@ def _agnes_video_generator(prompt: str, output_path: str) -> dict[str, str]:
 def _call_tool(name: str, args: dict) -> object:
     handlers = {"list_directory": _list_directory, "read_file": _read_file,
                 "write_file": _write_file, "run_command": _run_command,
-                "web_search": _web_search, "web_open": _web_open,
                 "agnes_video_generator": _agnes_video_generator}
     if name not in handlers:
         raise ValueError(f"unknown tool: {name}")
@@ -345,12 +234,11 @@ def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
     system = (
         "You are the lightweight production agent for this standalone Hermes YouTube project. "
         "Use only the supplied project tools; all file paths must stay inside the project directory. "
-        "Prefer web_search and web_open for research, cite exact public URLs in saved source notes, "
-        "and use list_directory before reading uncertain paths. For Python commands pass argv arrays "
-        "such as [python3, production/footage_search.py, ...]; no shell syntax is available. "
+        "Use list_directory before reading uncertain paths. No shell syntax is available. "
         "All videos are original Agnes AI Roblox-inspired blocky 3D stories with three timed 4-second "
-        "visual beats and exactly three supplied spoken lines totaling 24–30 words; never use rap, "
-        "Pexels, stock footage, external video, post-clip narration, or a separately mixed soundtrack. "
+        "visual beats and exactly three supplied spoken lines totaling 59 words at 4.9 words per second; "
+        "include one continuous original instrumental background music bed in the generated video audio. "
+        "Never use stock footage, external video, post-clip narration, or separate music files. "
         "Use original avatars, natural speech, and subtle game sounds. Keep the final video to 12 seconds. "
         "Follow the user's stage instructions exactly. Never claim an artifact was written unless "
         "write_file succeeded. Return a concise completion note and the requested marker."

@@ -57,22 +57,16 @@ def _atomic_json(path, data):
             os.unlink(temporary)
 
 
-def persist_creator_topic_summary(*, creator_summary=None, topic_summary=None,
-                                  topic_history_append=None):
-    """Merge learning summaries without refreshing or rewriting channel analytics."""
+def persist_story_history(*, story_summary=None, topic_history_append=None):
+    """Merge story-seed history without refreshing or rewriting channel analytics."""
     existing = load_json(MEMORY, {})
     memory = dict(existing) if isinstance(existing, dict) else {}
-    if isinstance(creator_summary, dict) and creator_summary:
-        memory["creator_intelligence_summary"] = creator_summary
-    if isinstance(topic_summary, dict) and topic_summary:
-        prior = memory.get("last_topic_selection", {})
+    if isinstance(story_summary, dict) and story_summary:
+        prior = memory.get("last_story_seed", {})
         merged = dict(prior) if isinstance(prior, dict) else {}
-        merged.update({key: topic_summary[key] for key in
-                       ("selected_topic", "candidate_topics", "avoidance_note",
-                        "creator_research_status", "creator_evidence_available") if key in topic_summary})
-        if "candidate_topics" not in topic_summary and "ranked_candidates" in topic_summary:
-            merged["candidate_topics"] = topic_summary["ranked_candidates"]
-        memory["last_topic_selection"] = merged
+        merged.update({key: story_summary[key] for key in
+                       ("selected_topic", "candidate_topics", "avoidance_note") if key in story_summary})
+        memory["last_story_seed"] = merged
     if topic_history_append:
         history = load_json(TOPIC_HISTORY, [])
         if not isinstance(history, list):
@@ -84,7 +78,7 @@ def persist_creator_topic_summary(*, creator_summary=None, topic_summary=None,
         }:
             history.append(topic)
         _atomic_json(TOPIC_HISTORY, history)
-    if creator_summary or topic_summary:
+    if story_summary:
         memory["updated_at"] = datetime.now().isoformat()
         _atomic_json(MEMORY, memory)
     return memory
@@ -391,7 +385,7 @@ def update_feedback(videos, previous_videos=None):
             2,
         ),
     }
-def update(vidiq_summary=None, topic_summary=None, seo_summary=None):
+def update(story_summary=None, seo_summary=None):
     output = get_basic_analytics()
     ANALYTICS.write_text(output)
 
@@ -400,25 +394,11 @@ def update(vidiq_summary=None, topic_summary=None, seo_summary=None):
         existing = {}
     memory = dict(existing)
 
-    # === CONDITIONAL MERGE: THREE SUMMARIES ===
-    # Only add fields when fresh non-None dict data is provided.
-    # When None or empty, existing values in performance_memory.json remain untouched.
-
-    # 1. last_vidiq_analysis — only add when fresh data provided
-    if vidiq_summary is not None and isinstance(vidiq_summary, dict) and vidiq_summary:
-        memory["last_vidiq_analysis"] = {
-            "timestamp": vidiq_summary.get("timestamp"),
-            "channel_stats_summary": vidiq_summary.get("channel_stats_summary", ""),
-            "top_performers": vidiq_summary.get("top_performers", [])[:3],
-            "low_performers": vidiq_summary.get("low_performers", [])[:3],
-        }
-
-    # 2. last_topic_selection — only add when fresh data provided
-    if topic_summary is not None and isinstance(topic_summary, dict) and topic_summary:
-        memory["last_topic_selection"] = {
-            "selected_topic": topic_summary.get("selected_topic"),
-            "candidate_topics": topic_summary.get("candidate_topics", topic_summary.get("ranked_candidates", [])),
-            "avoidance_note": topic_summary.get("avoidance_note"),
+    if isinstance(story_summary, dict) and story_summary:
+        memory["last_story_seed"] = {
+            "selected_topic": story_summary.get("selected_topic"),
+            "candidate_topics": story_summary.get("candidate_topics", []),
+            "avoidance_note": story_summary.get("avoidance_note"),
         }
 
     # 3. last_seo_optimization — only add when fresh data provided
@@ -518,37 +498,29 @@ if __name__ == "__main__":
             merge_payload = json.load(sys.stdin)
             if not isinstance(merge_payload, dict):
                 raise ValueError("merge-only input must be a JSON object")
-            persist_creator_topic_summary(**merge_payload)
+            persist_story_history(**merge_payload)
             print("LEARNING_MERGE_ONLY=SUCCESS")
             raise SystemExit(0)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-            log.error("Creator/topic learning merge failed: %s", exc)
+            log.error("Story history merge failed: %s", exc)
             raise SystemExit(2)
 
-    # Parse three optional JSON summaries from command line
-    vidiq_summary = None
-    topic_summary = None
+    # Parse optional story and metadata summaries from command line.
+    story_summary = None
     seo_summary = None
 
     if len(sys.argv) >= 2 and sys.argv[1] != "None":
         try:
-            vidiq_summary = json.loads(sys.argv[1])
+            story_summary = json.loads(sys.argv[1])
         except (json.JSONDecodeError, ValueError):
-            vidiq_summary = None
-            log(f"WARNING: Malformed vidiq_summary JSON ignored")
+            story_summary = None
+            log("WARNING: Malformed story_summary JSON ignored")
 
     if len(sys.argv) >= 3 and sys.argv[2] != "None":
         try:
-            topic_summary = json.loads(sys.argv[2])
-        except (json.JSONDecodeError, ValueError):
-            topic_summary = None
-            log(f"WARNING: Malformed topic_summary JSON ignored")
-
-    if len(sys.argv) >= 4 and sys.argv[3] != "None":
-        try:
-            seo_summary = json.loads(sys.argv[3])
+            seo_summary = json.loads(sys.argv[2])
         except (json.JSONDecodeError, ValueError):
             seo_summary = None
             log(f"WARNING: Malformed seo_summary JSON ignored")
 
-    update(vidiq_summary, topic_summary, seo_summary)
+    update(story_summary, seo_summary)

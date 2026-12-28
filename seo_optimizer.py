@@ -1,9 +1,9 @@
-"""Legacy metadata contract validator; deliberately performs no SEO work.
+"""Metadata contract validator; deliberately performs no SEO research.
 
 The production writer creates metadata directly from the finished video's
 content. This compatibility function only validates and returns those supplied
-fields. It does not call vidIQ, score titles, create alternatives, predict
-performance, or persist a separate SEO record.
+fields. It does not score titles, create alternatives, predict performance, or
+persist a separate SEO record.
 """
 from __future__ import annotations
 
@@ -22,16 +22,14 @@ def generate_seo_metadata(
     original_title,
     original_description,
     original_tags=None,
-    niche="psychology",
+    niche="fictional Roblox story",
     video_script=None,
     hashtags=None,
-    vidiq_client=None,
 ):
     """Validate caller-authored title, description, tags, and hashtags only.
 
-    ``vidiq_client`` remains accepted for old callers but is never invoked.
-    ``video_path``, ``niche`` and ``video_script`` are retained for signature
-    compatibility; no separate engine analyzes them.
+    ``video_path``, ``niche`` and ``video_script`` are accepted as descriptive
+    context for callers; no separate engine analyzes them.
     """
     title = str(original_title or "").strip()
     description = str(original_description or "").strip()

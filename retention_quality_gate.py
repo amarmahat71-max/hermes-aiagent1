@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lightweight evidence-based pre-publish gate for a finished Shorts artifact."""
+"""Lightweight quality check for a finished Shorts artifact."""
 from __future__ import annotations
 
 import hashlib
@@ -29,14 +29,6 @@ HOOK_FORMATS = {
     "authority", "time_sensitive", "abstract_concept", "did_you_know",
     "goal_led", "listicle",
 }
-NICHE_TERMS = {
-    "psychology", "behavior", "behaviour", "relationship", "social",
-    "attraction", "cognitive", "bias", "communication", "attention",
-    "memory", "perception", "emotion", "habit", "friendship",
-    "conversation", "dating", "decision", "people",
-}
-
-
 def tokens(value: str) -> list[str]:
     return re.findall(r"[\w’'-]+", str(value).casefold())
 
@@ -121,14 +113,12 @@ def evaluate_manifest(manifest_path: str | Path, *, media_validator: Callable = 
     evidence = {}
     errors = []
 
-    # Topic: concrete topic, niche fit, and a real viewer-relevance statement.
-    niche_match = bool(NICHE_TERMS.intersection(tokens(topic)))
-    relevance_ok = len(tokens(viewer_relevance)) >= 8
+    # Story premise: present, reflected in the script, and selected by the current seed contract.
+    topic_tokens = set(tokens(topic))
+    seed_matches_script = bool(topic_tokens.intersection(tokens(script)))
     expected_weights = {
-        "curiosity_potential": 20, "audience_familiarity": 15,
-        "emotional_relevance": 15, "visual_storytelling": 15,
-        "shareability_discussion": 15, "niche_relevance": 10,
-        "researchability_reliability": 10,
+        "originality": 25, "visual_payoff": 25,
+        "clarity": 25, "variety": 25,
     }
     topic_factors = topic_evaluation.get("factors", {})
     topic_weights = topic_evaluation.get("weights", {})
@@ -142,11 +132,11 @@ def evaluate_manifest(manifest_path: str | Path, *, media_validator: Callable = 
         )
     except (KeyError, TypeError, ValueError):
         topic_score_ok = False
-    rubric["topic"] = ((5 if topic else 0) + (5 if niche_match else 0)
-                       + (5 if relevance_ok and topic_score_ok else 0))
-    evidence["topic"] = {"topic_present": bool(topic), "niche_match": niche_match,
-                         "viewer_relevance_words": len(tokens(viewer_relevance)),
-                         "weighted_topic_evaluation_valid": topic_score_ok}
+    rubric["story_premise"] = ((5 if topic else 0) + (5 if seed_matches_script else 0)
+                               + (5 if topic_score_ok else 0))
+    evidence["story_premise"] = {"seed_present": bool(topic),
+                                 "seed_matches_script": seed_matches_script,
+                                 "seed_evaluation_valid": topic_score_ok}
 
     # Hook: one named format, first in narration, brief, and visually opened.
     script_tokens = tokens(script)
@@ -154,7 +144,7 @@ def evaluate_manifest(manifest_path: str | Path, *, media_validator: Callable = 
     first_role = str(clips[0].get("visual_role", "")).casefold()
     first_caption = str(clips[0].get("caption", "")).strip()
     hook_matches = bool(hook_tokens and script_tokens[:len(hook_tokens)] == hook_tokens)
-    hook_short = 1 <= len(hook_tokens) <= 7
+    hook_short = len(hook_tokens) == 19
     candidate_lines = {
         " ".join(tokens(str(item.get("line", ""))))
         for item in hook_candidates if isinstance(item, dict)

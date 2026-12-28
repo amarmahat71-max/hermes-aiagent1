@@ -31,14 +31,14 @@ class ActivityMonitorTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             cycle = monitor.CycleActivity(self.cycles)
-            cycle.emit("research", "creator_metadata_refresh", "SUCCESS", {"result_count": 3}, source="simulated-test")
+            cycle.emit("decision", "random_story_seed_selected", "SUCCESS", {"result_count": 3}, source="simulated-test")
             cycle.emit("render", "encoder", "FAILED", error="simulated failure")
             cycle.finalize("FAILED", error="simulated failure")
         events = monitor.load_events(cycle.event_path)
         self.assertTrue(all(e["cycle_id"] == cycle.cycle_id for e in events))
         self.assertTrue(all(e["timestamp"].endswith("Z") for e in events))
         self.assertEqual(events[-1]["status"], "FAILED")
-        self.assertIn("research creator_metadata_refresh SUCCESS", output.getvalue())
+        self.assertIn("decision random_story_seed_selected SUCCESS", output.getvalue())
         self.assertIn("Final status: FAILED", cycle.report_path.read_text())
         pointer = json.loads((self.cycles / "latest_cycle.json").read_text())
         self.assertEqual(pointer["cycle_id"], cycle.cycle_id)
@@ -80,13 +80,13 @@ class ActivityMonitorTests(unittest.TestCase):
             plugin.on_pre_api_request(session_id="s", provider="nvidia", model="test-model", api_call_count=1)
             plugin.on_api_request_error(provider="nvidia", model="test-model", status_code=429,
                                         reason="rate limit", error={"type": "HTTPError", "message": "rate limit"})
-            plugin.on_pre_tool_call(tool_name="creator_metadata_refresh", args={"channel_id": "UC-approved"}, tool_call_id="call-1")
-            plugin.on_post_tool_call(tool_name="creator_metadata_refresh", args={"channel_id": "UC-approved"}, result={"results_count": 2},
+            plugin.on_pre_tool_call(tool_name="story_seed_selector", args={}, tool_call_id="call-1")
+            plugin.on_post_tool_call(tool_name="story_seed_selector", args={}, result={"seed_count": 2},
                                      status="ok", duration_ms=5, tool_call_id="call-1")
         events = monitor.load_events(event_path)
         self.assertEqual([e["status"] for e in events], ["INFO", "STARTED", "FAILED", "STARTED", "SUCCESS"])
         self.assertEqual(events[2]["details"]["status_code"], 429)
-        self.assertEqual(events[-1]["details"]["results_count"], 2)
+        self.assertEqual(events[-1]["details"]["seed_count"], 2)
         self.assertTrue(all(e["cycle_id"] == "simulated-cycle" for e in events))
 
     def test_historical_files_are_not_overwritten(self):
@@ -105,9 +105,6 @@ class ActivityMonitorTests(unittest.TestCase):
         self.assertEqual(blocked["action"], "block")
         transformed = plugin.on_transform_tool_result(tool_name="terminal", result="PEXELS_API_KEY=not-real-secret")
         self.assertNotIn("not-real-secret", transformed)
-
-    def test_metadata_research_is_observed_as_research(self):
-        self.assertEqual(plugin._tool_stage("creator_metadata_refresh", {}), "research")
 
     def test_canonical_manifest_blocks_mismatched_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:

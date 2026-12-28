@@ -11,12 +11,12 @@ from publishing_metadata import (
 
 class PublishingMetadataHashtagTests(unittest.TestCase):
     def valid_metadata(self):
-        title = "Why Small Talk Feels Hard #shorts #psychology"
+        title = "Every Lie Makes You Taller #shorts #roblox"
         candidates = [
             {"title": title, "score": 90, "trigger": "Curiosity"},
             *[
                 {
-                    "title": f"Small Talk Angle {index} #shorts #socialskills",
+                    "title": f"Surreal Story Angle {index} #shorts #gaming",
                     "score": 80 - index,
                     "trigger": "Clear topic framing",
                 }
@@ -29,26 +29,26 @@ class PublishingMetadataHashtagTests(unittest.TestCase):
             "alternative_titles": ["A different angle", "Another framing", "One more idea"],
             "selected_title_score": 90,
             "selected_title_trigger": "Curiosity",
-            "description": "Small talk can feel tense. Try this small shift. "
+            "description": "A strange rule causes a surprising change. The visual payoff arrives fast. "
             + " ".join(CORE_DESCRIPTION_HASHTAGS),
-            "tags": ["small talk", "psychology", "social skills", "communication", "behavior"],
+            "tags": ["roblox story", "fictional short", "surreal animation", "gaming", "visual story"],
         }
 
     def test_requires_title_and_description_hashtag_minimums(self):
         self.assertEqual(metadata_defects(self.valid_metadata()), [])
 
         invalid = self.valid_metadata()
-        invalid["title"] = "Why Small Talk Feels Hard"
+        invalid["title"] = "Every Lie Makes You Taller"
         invalid["title_candidates"][0]["title"] = invalid["title"]
-        invalid["description"] = "Small talk can feel tense. Try this small shift. #shorts #psychology"
+        invalid["description"] = "A strange rule changes everything. A funny payoff follows. #shorts #roblox"
         defects = metadata_defects(invalid)
         self.assertTrue(any("title must contain 2-5" in defect for defect in defects))
         self.assertTrue(any("description must contain 20-60" in defect for defect in defects))
 
     def test_helpers_fill_relevant_hashtags_and_keep_title_length(self):
         description = ensure_description_hashtags(
-            "Small talk can feel tense. Try this small shift. #socialskills",
-            ["psychology", "communication"],
+            "A strange rule changes everything. A funny payoff follows. #roblox",
+            ["fiction", "animation"],
         )
         hashtags = re.findall(r"(?<!\w)#[\w]+", description)
         self.assertGreaterEqual(len(hashtags), 20)

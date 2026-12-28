@@ -1,11 +1,11 @@
 # Content Goal
 Maintain a daily buffer of high-retention Roblox-inspired YouTube Shorts (1080x1920).
-Use original blocky avatars and gameplay-style scenes to dramatize relatable stories about
-human behavior, social dynamics, and digital culture. Favor fast hooks, clear twists, and
-visual payoffs over rap performances or lecture-style explainers.
+Use original blocky avatars and gameplay-style scenes to tell fresh surreal mini-stories
+with strange fictional rules, escalating trouble, and funny payoffs. Favor fast hooks, clear twists, and
+visual payoffs over explanations or static scenes.
 
 # Production Requirements
 - Daily target: 2 videos/day.
 - Buffer: 6-10 videos total.
 - Format: Native portrait (1080x1920), Roblox-inspired blocky 3D game stories.
-- Quality: Original three-line spoken scripts (24–30 words), timed to three 4-second visual beats and paced to fill 12 seconds, with original avatars/worlds and native dialogue/game audio.
+- Quality: Original three-line spoken scripts (19, 20, and 20 words), timed to three 4-second visual beats at about 4.9 words per second, with original avatars/worlds, native dialogue/game audio, and one continuous original background music bed.

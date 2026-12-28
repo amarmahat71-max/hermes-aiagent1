@@ -1,39 +1,21 @@
-# HERMES STRATEGY — MINDECODED
+# HERMES STRATEGY — RANDOM ROBLOX STORY SHORTS
 
-Create English-language Shorts for young adults about everyday social psychology,
-human behaviour, relationships, social dynamics, communication, and practical
-social skills. Keep ideas recognizable, emotionally relatable, entertaining, and
-grounded in an original angle. Do not use general-knowledge, animal, geography,
-unrelated health, or unrelated celebrity topics.
+Create English-language Shorts for teens and young adults as fresh, original,
+surreal mini-stories. Each story starts with an ordinary character in a familiar
+situation, adds one strange fictional rule, escalates the trouble, and ends with
+a funny visual payoff. Vary the setting, rule, character goal, and payoff from
+one Short to the next. Keep the story clear when heard once and clearly fictional.
 
-Creator performance is historical evidence from manually approved channels. It
-does not establish search volume or guarantee future performance.
+## 3. STORY PREMISE REQUIREMENTS
 
-## 3. TOPIC SELECTION REQUIREMENTS
-
-The local topic selector is authoritative. It uses aggregate public metadata only
-from channels explicitly approved in `research/curated_channels.json`. Never add
-channels automatically or use unapproved broad-search candidates. Do not fetch or
-analyze creator descriptions, videos, scripts, captions, subtitles, or transcripts.
-
-The selector preserves the existing 100-point editorial rubric and combines it
-with a transparent creator-evidence score: 70% editorial and 30% creator evidence.
-Creator evidence is based on within-channel, age-normalized public-view patterns,
-recurrence across distinct approved creators, freshness, Shorts evidence, and
-originality. It is not search volume, guaranteed demand, or a forecast.
-
-Use the exact selected topic supplied by the selector. Create an original angle
-and treatment; do not copy or closely paraphrase creator titles. Read the actual
-topic history from `learning/topics_used.json` and preserve its existing entries.
-If creator evidence is unavailable or stale, use editorial scoring and topic
-history only. Reject topics outside everyday social psychology, human behaviour,
-relationships, communication, social dynamics, and practical social skills.
+Invent a new fictional premise for every script. Keep it a story rather than an
+explainer or lesson. Do not copy existing stories or recognizable characters.
 
 ## 4. SCRIPT GENERATION RULES
 
 Target runtime: exactly 12 seconds.
 
-Target narration: 24–30 words, paced to fill nearly the full runtime at natural speech speed.
+Target narration: 59 spoken words over exactly 12 seconds, about 4.9 words per second.
 
 Every script must contain:
 
@@ -54,15 +36,16 @@ The opening visual must support the spoken hook.
 ### Roblox-inspired Shorts
 
 The current Agnes format is exactly 12 seconds, vertical 9:16 at 720P, in a polished
-Roblox-inspired blocky 3D style. Write exactly three natural spoken lines (24–30
-spoken words total, 6–12 words per line), aligned one-to-one with the timed visual
-beats [0-4s], [4-8s], and [8-12s]. Establish the premise, show a complication, then
-land a funny visual payoff. Make the narration fill nearly all 12 seconds at a clear,
-lively conversational pace, with no opening dead air. Use vivid settings, expressive faces, dynamic camera
+Roblox-inspired blocky 3D style. Write exactly three natural spoken lines with
+19, 20, and 20 words respectively (59 total), aligned one-to-one with the timed
+visual beats [0-4s], [4-8s], and [8-12s]. Establish the strange rule, escalate the
+complication, then land a funny visual payoff. Deliver at about 4.9 words per
+second with clear rapid speech and no opening dead air. Use vivid settings, expressive faces, dynamic camera
 movement, voice-synced delivery with no opening dead air, and crisp native sound
-effects. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces,
-and static camera. Use original characters and assets; do not write rap, lyrics, or
-music-video scripts.
+effects plus one continuous original low-volume instrumental background music bed.
+Keep the same music bed throughout with no track switches or extra music cues.
+Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces,
+and static camera. Use original characters and assets; do not add lyrics or singing.
 
 ## 5. DEDUPLICATION
 
@@ -117,7 +100,7 @@ It is not an immutable system rulebook.
 - Use independent judgment and current evidence when applying them.
 - Adapt content strategy when reliable analytics or research supports a better direction.
 - Do not blindly repeat recommendations that stop producing results.
-- Never override mandatory system, safety, factual accuracy, validation, or publishing requirements.
+- Never override mandatory system, safety, validation, or publishing requirements.
 - Explain significant deviations from this advice in the production report.
 - Keep administrator advice separate from machine-learned performance data.
 - Always use the latest contents of this document.

@@ -9,95 +9,87 @@ from unittest.mock import patch
 
 import publish_youtube
 import retention_quality_gate as qc
-import topic_selector
 from publishing_metadata import CORE_DESCRIPTION_HASHTAGS
 from production.video_editor import build_caption_filter
 
 
 class RetentionQualityGateTests(unittest.TestCase):
-    def test_topic_score_uses_weighted_editorial_factors_without_demand_claims(self):
-        result = topic_selector.score_topic("Why texting silence feels awkward", "relationship", "curated creator metadata")
-        self.assertEqual(sum(result["weights"].values()), 100)
-        self.assertEqual(sum(result["factors"].values()), result["score"])
-        self.assertIn("editorial_heuristic_not_demand_or_performance", result["score_type"])
-        self.assertGreaterEqual(result["low_friction"], 0.0)
-
     def make_cycle(self, root: Path):
-        cycle_id = "simulated-retention-cycle"
+        cycle_id = "simulated-random-story-cycle"
         project_dir = root / cycle_id
         project_dir.mkdir()
-        script = ("Small talk isn't a test. Try one small shift. At a cafe, angle your "
-                  "shoulders slightly while keeping your attention on the person. "
-                  "Stay facing enough to listen and respond naturally. If it feels "
-                  "comfortable, notice whether the moment feels less intense. "
-                  "Ease is the point, not a trick.")
+        hook = ("In this town, every lie makes you grow one inch taller before the school "
+                "bell rings each morning today.")
+        line_two = ("I told my crush I wasn't scared, then climbed aboard the tallest roller "
+                    "coaster at our county fair after lunch.")
+        line_three = ("Now my head floats inside the clouds, waving at tiny birds that think "
+                      "I'm their new neighborhood mayor up there.")
+        script = "\n".join((hook, line_two, line_three))
         script_path = project_dir / "script.txt"
         script_path.write_text(script, encoding="utf-8")
         final = project_dir / "final.mp4"
         final.write_bytes(b"simulated final mp4 bytes")
         passages = [
-            "Small talk isn't a test. Try one",
-            "small shift. At a cafe, angle your",
-            "shoulders slightly while keeping your attention",
-            "on the person. Stay facing enough to listen",
-            "and respond naturally. If it feels",
-            "comfortable, notice whether the moment feels less intense.",
-            "Ease is the point, not a trick.",
+            "In this town, every lie makes you grow one inch taller",
+            "before the school bell rings each morning today.",
+            "I told my crush I wasn't scared, then climbed aboard",
+            "the tallest roller coaster at our county fair after lunch.",
+            "Now my head floats inside the clouds, waving at tiny birds",
+            "that think I'm their new neighborhood mayor",
+            "up there.",
         ]
         clips = []
+        captions = ["Every lie makes you taller", "The bell is almost here", "I said I wasn't scared",
+                    "The coaster reaches the clouds", "Tiny birds spot the rider", "They ask for directions",
+                    "The mayor floats away"]
         for index, passage in enumerate(passages):
-            source = project_dir / f"clip{index}.mp4"
-            source.write_bytes(b"simulated video source")
+            clip = project_dir / f"clip{index}.mp4"
+            clip.write_bytes(b"simulated video source")
             clips.append({
-                "path": str(source), "duration": 4.0, "scene": f"relevant human interaction beat {index}",
+                "path": str(clip), "duration": 4.0, "scene": f"surreal game story beat {index}",
                 "narration_text": passage,
-                "visual_role": ("hook" if index == 0 else "payoff" if index == 6 else "explanation"),
+                "visual_role": "hook" if index == 0 else "payoff" if index == 6 else "story",
                 "motion": "slow_push" if index % 2 == 0 else "pan_left",
-                "transition": "cut", "caption": [
-                    "Small talk isn't a test", "Try one small shift", "Angle your shoulders",
-                    "Stay attentive", "Listen and respond", "Notice the feeling", "Ease, not a trick",
-                ][index],
-                "caption_y_fraction": 0.64,
+                "transition": "cut", "caption": captions[index], "caption_y_fraction": 0.64,
             })
+        checks = {key: "clear" for key in (
+            "clarity", "curiosity", "emotional_relevance", "credibility",
+            "immediate_comprehension",
+        )}
         manifest = {
-            "cycle_id": cycle_id, "selected_topic": "small talk and social behavior",
-            "viewer_relevance": "Viewers recognize awkward conversations and want practical social skills.",
+            "cycle_id": cycle_id, "selected_topic": "Every lie makes you grow one inch taller",
+            "viewer_relevance": "A strange rule grows into a big visual surprise for viewers.",
             "topic_evaluation": {
-                "score": 80,
-                "factors": {"curiosity_potential": 16, "audience_familiarity": 12,
-                            "emotional_relevance": 12, "visual_storytelling": 12,
-                            "shareability_discussion": 12, "niche_relevance": 8,
-                            "researchability_reliability": 8},
-                "weights": {"curiosity_potential": 20, "audience_familiarity": 15,
-                            "emotional_relevance": 15, "visual_storytelling": 15,
-                            "shareability_discussion": 15, "niche_relevance": 10,
-                            "researchability_reliability": 10},
-                "rationale": "Familiar, visual conversation scenario with a clear question and payoff.",
+                "score": 100,
+                "factors": {"originality": 25, "visual_payoff": 25, "clarity": 25, "variety": 25},
+                "weights": {"originality": 25, "visual_payoff": 25, "clarity": 25, "variety": 25},
+                "rationale": "Fresh fictional rule with a clear visual payoff.",
             },
-            "script_path": str(script_path), "hook": "Small talk isn't a test.",
+            "script_path": str(script_path), "hook": hook,
             "retention": {
-                "hook_format": "contrarian", "hook": "Small talk isn't a test.",
+                "hook_format": "surreal_rule", "hook": hook,
                 "hook_candidates": [
-                    {"format": "contrarian", "line": "Small talk isn't a test.", "checks": {key: "clear and defensible" for key in ("clarity", "curiosity", "emotional_relevance", "credibility", "immediate_comprehension")}},
-                    {"format": "climax", "line": "The pause changed everything.", "checks": {key: "clear and defensible" for key in ("clarity", "curiosity", "emotional_relevance", "credibility", "immediate_comprehension")}},
-                    {"format": "goal_led", "line": "Make small talk feel easier.", "checks": {key: "clear and defensible" for key in ("clarity", "curiosity", "emotional_relevance", "credibility", "immediate_comprehension")}},
-                    {"format": "listicle", "line": "One shift changes the tone.", "checks": {key: "clear and defensible" for key in ("clarity", "curiosity", "emotional_relevance", "credibility", "immediate_comprehension")}},
-                    {"format": "target_audience_callout", "line": "If small talk feels awkward, try this.", "checks": {key: "clear and defensible" for key in ("clarity", "curiosity", "emotional_relevance", "credibility", "immediate_comprehension")}},
+                    {"format": "surreal_rule", "line": hook, "checks": checks},
+                    {"format": "goal_led", "line": "The school bell is about to ring.", "checks": checks},
+                    {"format": "climax", "line": "My head is floating above the clouds.", "checks": checks},
+                    {"format": "surprise", "line": "Tiny birds think I'm their mayor.", "checks": checks},
+                    {"format": "visual_payoff", "line": "The roller coaster keeps getting taller.", "checks": checks},
                 ],
-                "selected_hook_reason": "The direct contrarian line is immediately clear and makes a defensible promise.",
-                "curiosity_gap": "Try one small shift.",
-                "payoff": "Ease is the point, not a trick.",
-                "replay_potential": "The final idea reframes the opening line and invites a quick replay.",
+                "selected_hook_reason": "The strange rule sets up a visual story.",
+                "curiosity_gap": "Every lie makes you grow one inch taller.",
+                "payoff": "The rider ends up inside the clouds.",
+                "replay_potential": "The absurd rule connects the opening and final visual gag.",
             },
-            "clips": clips, "output": str(final), "artifact_sha256": hashlib.sha256(final.read_bytes()).hexdigest(),
+            "clips": clips, "output": str(final),
+            "artifact_sha256": hashlib.sha256(final.read_bytes()).hexdigest(),
             "publishing_metadata": {
-                "title": "Why Small Talk Can Feel Like a Test #shorts #psychology",
+                "title": "Every Lie Makes You Taller #shorts #roblox",
                 "description": (
-                    "Small talk can feel awkward, but one small shift may make it easier. "
-                    "Try staying engaged while softening your stance. "
+                    "A strange school rule sends one roller coaster ride into the clouds. "
+                    "Tiny birds have a surprising question for the new mayor. "
                     + " ".join(CORE_DESCRIPTION_HASHTAGS)
                 ),
-                "tags": ["psychology", "small talk", "social skills", "conversation", "human behavior"],
+                "tags": ["roblox story", "surreal animation", "fictional short", "roller coaster", "blocky game"],
             },
         }
         manifest_path = project_dir / "project.json"

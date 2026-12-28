@@ -10,12 +10,11 @@ MIN_TITLE_HASHTAGS = 2
 MAX_TITLE_HASHTAGS = 5
 
 CORE_DESCRIPTION_HASHTAGS = (
-    "#roblox", "#gaming", "#robloxshorts", "#gamingstories",
-    "#shorts", "#psychology", "#psychologyfacts", "#socialpsychology",
-    "#socialskills", "#humanbehavior", "#communication", "#relationships",
-    "#selfimprovement", "#personalgrowth", "#mindset", "#emotionalintelligence",
-    "#bodylanguage", "#confidence", "#socialbehavior", "#lifeadvice",
-    "#roleplay", "#obby", "#gamingcommunity",
+    "#roblox", "#gaming", "#robloxshorts", "#gamingstories", "#shorts",
+    "#fiction", "#storytime", "#ministory", "#funny", "#comedy",
+    "#surreal", "#animation", "#animatedshorts", "#gameanimation", "#blockworld",
+    "#visualstory", "#originalstory", "#shortstory", "#gamingcommunity", "#funnyshorts",
+    "#plotTwist", "#creative", "#characterstory",
 )
 
 

@@ -116,12 +116,10 @@ class AgnesProductionFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             cycle = Path(temp) / "cycle-1"
             cycle.mkdir()
-            research = cycle / "research.json"
             strategy = cycle / "strategy.json"
             script = cycle / "script.txt"
             manifest = cycle / "project.json"
             output = cycle / "final.mp4"
-            research.write_text("{}", encoding="utf-8")
             strategy.write_text(json.dumps({
                 "selected_hook": "In this town, your shadow goes to school for you.",
             }),
@@ -133,7 +131,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest.write_text(json.dumps({
-                "cycle_id": "cycle-1", "selected_topic": "Social cues",
+                "cycle_id": "cycle-1", "selected_topic": "Every lie makes you taller",
                 "script_path": str(script), "output": str(output), "clips": [],
                 "audio_plan": {}, "publishing_metadata": {},
             }), encoding="utf-8")
@@ -158,8 +156,8 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                  patch.object(orchestrator, "probe_footage",
                               return_value=(12.0, 720, 1280, "vertical")):
                 used_agnes = orchestrator._try_agnes_roblox_video(
-                    "common context", selected_topic="Social cues",
-                    research_path=research, strategy_path=strategy,
+                    "common context", selected_topic="Every lie makes you taller",
+                    strategy_path=strategy,
                     script_path=script, manifest_path=manifest, output_path=output,
                 )
 
@@ -181,7 +179,8 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             saved_prompt = (cycle / "agnes_video_prompt.txt").read_text(encoding="utf-8")
             self.assertIn("stylized 3D blocky animation", saved_prompt)
             self.assertIn("natural conversational speech", saved_prompt)
-            self.assertIn("no rap", saved_prompt)
+            self.assertIn("continuous", saved_prompt)
+            self.assertIn("background music bed", saved_prompt)
             self.assertIn("In this town, your shadow goes to school for you.", saved_prompt)
             self.assertIn("Today my shadow got detention for falling asleep.", saved_prompt)
             self.assertIn("Now I have to stay invisible until five.", saved_prompt)
@@ -194,8 +193,8 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             if item.get("function", {}).get("name") == "agnes_video_generator"
         )
         self.assertIn("Roblox-inspired blocky 3D story", tool["description"])
-        self.assertIn("exact 24–30-word, three-line spoken script", tool["description"])
-        self.assertIn("no rap", tool["description"])
+        self.assertIn("exact 59-word, three-line spoken script", tool["description"])
+        self.assertIn("continuous original", tool["description"])
 
     def test_agnes_failure_stops_without_pexels_or_storyboard_fallback(self):
         import orchestrator
@@ -203,9 +202,8 @@ class AgnesProductionFallbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             cycle = Path(temp) / "cycle-2"
             cycle.mkdir()
-            research, strategy = cycle / "research.json", cycle / "strategy.json"
+            strategy = cycle / "strategy.json"
             script, manifest, output = cycle / "script.txt", cycle / "project.json", cycle / "final.mp4"
-            research.write_text("{}", encoding="utf-8")
             strategy.write_text(json.dumps({
                 "selected_hook": "In this town, your shadow goes to school for you.",
             }),
@@ -217,7 +215,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                 encoding="utf-8",
             )
             manifest.write_text(json.dumps({
-                "cycle_id": "cycle-2", "selected_topic": "Social cues",
+                "cycle_id": "cycle-2", "selected_topic": "Every lie makes you taller",
                 "script_path": str(script), "output": str(output), "clips": [],
             }), encoding="utf-8")
 
@@ -234,14 +232,14 @@ class AgnesProductionFallbackTests(unittest.TestCase):
                  patch.object(orchestrator.agent_runtime, "LAST_AGENT_ERROR", "service unavailable"), \
                  patch.object(orchestrator, "log") as log:
                 used_agnes = orchestrator._try_agnes_roblox_video(
-                    "common context", selected_topic="Social cues",
-                    research_path=research, strategy_path=strategy,
+                    "common context", selected_topic="Every lie makes you taller",
+                    strategy_path=strategy,
                     script_path=script, manifest_path=manifest, output_path=output,
                 )
 
             self.assertFalse(used_agnes)
             self.assertFalse((cycle / "agnes_source.mp4").exists())
-            self.assertIn("AGNES_VIDEO=FAILED; no Pexels", log.call_args.args[0])
+            self.assertIn("AGNES_VIDEO=FAILED; no fallback", log.call_args.args[0])
 
 
 class RobloxStoryScriptGuardTests(unittest.TestCase):
@@ -274,12 +272,12 @@ class RobloxStoryScriptGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             script = Path(temp) / "script.txt"
             strategy = Path(temp) / "strategy.json"
-            hook = "In this town, your shadow goes to school for you."
+            hook = "At this school, every lie makes your hair grow one foot taller before the final bell rings each day."
             strategy.write_text(json.dumps({"selected_hook": hook}))
             script.write_text(
                 f"{hook}\n"
-                "Today my shadow got detention for falling asleep.\n"
-                "Now I have to stay invisible until five.\n",
+                "I told my crush I felt fearless, then climbed aboard the tallest roller coaster at our town fair after lunch.\n"
+                "Now my head is stuck in the clouds, and tiny birds are asking me for directions home before the sunset.\n",
                 encoding="utf-8",
             )
             self.assertTrue(orchestrator._enforce_story_script(script, strategy))
@@ -301,7 +299,7 @@ class RobloxStoryScriptGuardTests(unittest.TestCase):
             with patch.object(orchestrator, "_run_cycle_stage", return_value=None) as correction:
                 self.assertFalse(orchestrator._enforce_story_script(script, strategy))
             correction.assert_called_once()
-            self.assertIn("24–30 words total", correction.call_args.args[1])
+            self.assertIn("59 words total", correction.call_args.args[1])
 
     def test_rejects_overlong_story_instead_of_sending_it_to_agnes(self):
         import orchestrator

@@ -96,9 +96,9 @@ class CycleRecoveryTests(unittest.TestCase):
 
     def test_selected_title_gets_fallback_hashtags_within_the_character_limit(self):
         metadata = {
-            "title": "Small Talk Changes Everything",
+            "title": "Every Lie Makes You Taller",
             "title_candidates": [
-                {"title": "Small Talk Changes Everything", "score": 90, "trigger": "Curiosity"}
+                {"title": "Every Lie Makes You Taller", "score": 90, "trigger": "Curiosity"}
             ],
         }
         result = orchestrator._ensure_metadata_title_hashtags(metadata)
@@ -130,9 +130,9 @@ class CycleRecoveryTests(unittest.TestCase):
 
     def test_canonical_metadata_gets_relevant_hashtags_from_existing_tags(self):
         normalized = orchestrator._normalize_publishing_metadata({
-            "title": "A useful title",
+            "title": "A useful story title",
             "description": "Two sentences. Another sentence.",
-            "tags": ["social psychology", "communication", "relationships", "mindset", "reframe"],
+            "tags": ["roblox story", "fiction", "animation", "gaming", "plot twist"],
         })
         self.assertGreaterEqual(
             len(__import__("re").findall(r"(?<!\w)#[\w]+", normalized["description"])),

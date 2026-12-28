@@ -17,8 +17,7 @@ import traceback
 from queue import Queue, Empty
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from topic_selector import select_topic
-from research.creator_intelligence import refresh_creator_intelligence as _refresh_creator_intelligence
+from story_seed_selector import select_story_seed
 from activity_monitor import (
     CycleActivity,
     CycleResumeActivity,
@@ -50,17 +49,18 @@ MEMORY_DIR.mkdir(parents=True, exist_ok=True)
 ACTIVE_ACTIVITY = None
 LAST_HERMES_FAILURE_KIND = None
 MAX_VIDEO_DURATION_SECONDS = 12.0
-MIN_NARRATION_WORDS = 30
-MAX_NARRATION_WORDS = 40
 MIN_NARRATION_DURATION_SECONDS = 12.0
 MAX_NARRATION_DURATION_SECONDS = 15.0
 MIN_MUSIC_VIDEO_DURATION_SECONDS = 11.5
 MAX_MUSIC_VIDEO_DURATION_SECONDS = 12.0
 STORY_LINE_COUNT = 3
-MIN_STORY_WORDS_PER_LINE = 6
-MAX_STORY_WORDS_PER_LINE = 12
-MIN_STORY_WORDS = 24
-MAX_STORY_WORDS = 30
+STORY_TARGET_WORDS_PER_SECOND = 4.9
+STORY_LINE_WORD_COUNTS = (19, 20, 20)
+STORY_WORDS_PER_LINE = STORY_LINE_WORD_COUNTS[0]
+MIN_STORY_WORDS_PER_LINE = min(STORY_LINE_WORD_COUNTS)
+MAX_STORY_WORDS_PER_LINE = max(STORY_LINE_WORD_COUNTS)
+MIN_STORY_WORDS = sum(STORY_LINE_WORD_COUNTS)
+MAX_STORY_WORDS = MIN_STORY_WORDS
 
 
 def activity(stage, action, status, details=None, *, source="orchestrator", duration_s=None, error=None):
@@ -187,13 +187,13 @@ def _align_title_to_topic(metadata, selected_topic):
             index = min(replaceable, key=lambda i: candidate_score(candidates[i]))
             candidates[index] = {"title": title,
                                  "score": candidate_score(candidates[index]),
-                                 "trigger": "Directly reflects the selected topic"}
+                                 "trigger": "Directly reflects the story seed"}
             choice = candidates[index]
     if candidates:
         result["title_candidates"] = candidates
     result["title"] = title
     result["selected_title_score"] = choice.get("score") if choice else 0
-    result["selected_title_trigger"] = (choice.get("trigger") or "Directly reflects the selected topic") if choice else "Directly reflects the selected topic"
+    result["selected_title_trigger"] = (choice.get("trigger") or "Directly reflects the story seed") if choice else "Directly reflects the story seed"
     alternatives = result.get("alternative_titles")
     if isinstance(alternatives, list):
         alternatives = [item.get("title", "") if isinstance(item, dict) else item
@@ -486,134 +486,13 @@ def load_self_learning_context():
     }
 
 
-def build_strategy_context(topic_result, stored_analytics, creator_intelligence=None):
-    """Assemble the selected topic and title-free curated evidence for the prompt."""
-    topic_decision = dict(topic_result) if isinstance(topic_result, dict) else {}
+def build_strategy_context(story_result, stored_analytics):
+    """Assemble a random story seed and private performance history."""
+    story_seed = dict(story_result) if isinstance(story_result, dict) else {}
     analytics = dict(stored_analytics) if isinstance(stored_analytics, dict) else {
         "status": "unavailable",
     }
-    intelligence = creator_intelligence if isinstance(creator_intelligence, dict) else {}
-    clusters = intelligence.get("topic_clusters", [])
-    if not isinstance(clusters, list):
-        clusters = []
-    # Do not pass creator titles, descriptions, captions, or scripts to the
-    # generation model. Broad patterns and aggregate evidence are sufficient.
-    evidence = {
-        "status": intelligence.get("status", "unavailable"),
-        "collected_at": intelligence.get("collected_at"),
-        "source": intelligence.get("source", "approved_public_youtube_metadata"),
-        "performance_semantics": intelligence.get("performance_semantics",
-            "creator-relative public view evidence; not demand or a forecast"),
-        "topic_patterns": [{key: cluster.get(key) for key in (
-            "cluster_id", "topic_pattern", "original_angle_seed", "video_count",
-            "distinct_approved_channels", "channel_ids", "median_creator_relative_percentile",
-            "recent_distinct_channels_14d", "previous_distinct_channels_14d",
-            "emerging_topic_signal", "confidence")}
-            for cluster in clusters if isinstance(cluster, dict)][:12],
-    }
-    return {
-        "current_cycle_topic_decision": topic_decision,
-        "curated_creator_intelligence": evidence,
-        "stored_youtube_analytics": analytics,
-    }
-
-
-def refresh_creator_intelligence():
-    """Refresh only the user-approved public metadata cache; never call the script learner."""
-    try:
-        result = _refresh_creator_intelligence()
-    except Exception as exc:
-        result = {"status": "unavailable", "videos": [], "topic_clusters": [],
-                  "errors": [{"error": f"{type(exc).__name__}: {str(exc)[:250]}"}]}
-    research_status = str(result.get("status", "unavailable")).casefold()
-    event_status = "INFO" if research_status == "unavailable" else "SUCCESS"
-    activity("research", "curated_creator_metadata", event_status, {
-        "research_status": research_status,
-        "approved_channels": len(result.get("channels", [])),
-        "videos": len(result.get("videos", [])),
-        "topic_patterns": len(result.get("topic_clusters", [])),
-        "collected_at": result.get("collected_at"),
-        "errors": result.get("errors", [])[:5],
-    })
-    return result
-
-
-def persist_creator_topic_learning(topic_result, intelligence):
-    """Persist compact intelligence through update_learning.py's merge-only API."""
-    creator_summary = {
-        "observed_at": intelligence.get("collected_at"),
-        "status": intelligence.get("status", "unavailable"),
-        "approved_channel_count": len(intelligence.get("channels", [])),
-        "observed_video_count": len(intelligence.get("videos", [])),
-        "topic_clusters": [{key: cluster.get(key) for key in (
-            "cluster_id", "topic_pattern", "distinct_approved_channels",
-            "median_creator_relative_percentile", "recent_distinct_channels_14d",
-            "previous_distinct_channels_14d", "emerging_topic_signal", "confidence")}
-            for cluster in intelligence.get("topic_clusters", []) if isinstance(cluster, dict)][:20],
-    }
-    payload = {"creator_summary": creator_summary, "topic_summary": topic_result}
-    try:
-        result = subprocess.run(
-            [str(HERMES_PYTHON), str(BASE_DIR / "learning" / "update_learning.py"), "--merge-only"],
-            input=json.dumps(payload, ensure_ascii=False), capture_output=True, text=True,
-            timeout=30, check=False,
-        )
-        if result.returncode:
-            activity("learning", "creator_topic_merge", "FAILED",
-                     {"exit_code": result.returncode, "stderr": result.stderr[-400:]},
-                     error="merge-only learning persistence failed")
-            log("Creator/topic learning merge failed; production selection remains available.")
-            return False
-        activity("learning", "creator_topic_merge", "SUCCESS",
-                 {"status": intelligence.get("status"),
-                  "clusters": len(creator_summary["topic_clusters"]),
-                  "selected_topic": topic_result.get("selected_topic")})
-        return True
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        activity("learning", "creator_topic_merge", "FAILED", error=exc)
-        log(f"Creator/topic learning merge unavailable: {type(exc).__name__}.")
-        return False
-
-
-def _recover_topic_research_output(response, path):
-    """Persist a valid JSON handoff when the agent returns it instead of writing it."""
-    path = Path(path)
-    marker = re.compile(rf"(?m)^\s*RESEARCH_FILE={re.escape(str(path))}\s*$")
-    marker_match = marker.search(response)
-    if marker_match is None:
-        return False
-
-    required_fields = {
-        "selected_topic", "plain_language_explanation", "established_findings",
-        "important_caveats", "common_misconceptions", "everyday_examples",
-        "useful_takeaway", "sources",
-    }
-    decoder = json.JSONDecoder()
-    content = response[:marker_match.start()]
-    for index, character in enumerate(content):
-        if character != "{":
-            continue
-        try:
-            payload, _ = decoder.raw_decode(content[index:])
-        except json.JSONDecodeError:
-            continue
-        if not isinstance(payload, dict) or not required_fields.issubset(payload):
-            continue
-        if any(not isinstance(payload.get(key), str) or not payload[key].strip()
-               for key in required_fields - {"sources"}):
-            continue
-        sources = payload.get("sources")
-        if not isinstance(sources, list) or not sources:
-            continue
-        source_fields = {"title", "publisher", "url", "claim"}
-        if any(not isinstance(source, dict)
-               or any(not isinstance(source.get(key), str) or not source[key].strip()
-                      for key in source_fields)
-               for source in sources):
-            continue
-        atomic_json(path, payload)
-        return True
-    return False
+    return {"random_story_seed": story_seed, "stored_youtube_analytics": analytics}
 
 
 def _run_cycle_stage(stage, prompt, expected_paths=()):
@@ -625,11 +504,6 @@ def _run_cycle_stage(stage, prompt, expected_paths=()):
         activity("production", f"{stage}_stage", "FAILED", error=f"{stage} model stage failed")
         return None
     missing = [str(path) for path in expected_paths if not Path(path).is_file()]
-    recovered = False
-    if missing and stage == "topic_research" and len(expected_paths) == 1:
-        recovered = _recover_topic_research_output(response, expected_paths[0])
-        if recovered:
-            missing = []
     if missing:
         activity("production", f"{stage}_stage", "FAILED", {"missing_outputs": missing},
                  duration_s=time.monotonic() - started,
@@ -638,142 +512,8 @@ def _run_cycle_stage(stage, prompt, expected_paths=()):
         return None
     activity("production", f"{stage}_stage", "SUCCESS", {
         "outputs": [str(p) for p in expected_paths], "response_chars": len(response),
-        "recovered_json_handoff": recovered,
     }, duration_s=time.monotonic() - started)
     return response
-
-
-def _repair_unavailable_footage(project, manifest_path):
-    """Replace stale storyboard paths with verified local portrait footage."""
-    clips = project.get("clips")
-    missing = [
-        clip for clip in clips
-        if isinstance(clip, dict) and clip.get("path")
-        and not Path(str(clip["path"])).is_file()
-    ]
-    if not missing:
-        return []
-
-    candidates = []
-    for directory in (WORKSPACE / "footage", WORKSPACE / "downloaded_clips"):
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.rglob("*")):
-            if (not path.is_file() or not path.name.casefold().startswith("pexels_")
-                    or path.suffix.lower() not in {
-                ".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v",
-            }):
-                continue
-            try:
-                resolved = path.resolve(strict=True)
-                resolved.relative_to(WORKSPACE.resolve())
-            except (OSError, ValueError):
-                continue
-            duration, width, height, orientation = probe_footage(resolved)
-            if (duration >= 3 and width >= 720 and height >= 1280
-                    and height > width and orientation in {"vertical", "portrait"}):
-                candidates.append(resolved)
-
-    if not candidates:
-        raise FileNotFoundError("storyboard footage is missing and no existing vertical Pexels clips are available")
-
-    replacements = []
-    candidate_uses = {path: 0 for path in candidates}
-    for clip in missing:
-        original = str(clip["path"])
-        replacement = min(candidates, key=lambda path: (candidate_uses[path], str(path)))
-        candidate_uses[replacement] += 1
-        clip["path"] = str(replacement)
-        replacements.append({"missing_path": original, "replacement_path": str(replacement)})
-
-    atomic_json(manifest_path, project)
-    return replacements
-
-
-def _fallback_storyboard_from_existing_footage(project, script_path, manifest_path):
-    """Build a minimal storyboard from local Pexels assets when the agent omits clips."""
-    candidates = []
-    catalog_path = WORKSPACE / "footage_catalog.json"
-    catalog_by_path = {}
-    try:
-        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-        if isinstance(catalog, dict):
-            for item in catalog.values():
-                if not isinstance(item, dict) or not item.get("path"):
-                    continue
-                try:
-                    catalog_by_path[str(Path(str(item["path"])).resolve())] = item
-                except (OSError, ValueError):
-                    continue
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        catalog_by_path = {}
-
-    try:
-        script_text = Path(script_path).read_text(encoding="utf-8")
-    except OSError:
-        script_text = ""
-    relevance_terms = set(re.findall(
-        r"[a-z0-9]{3,}",
-        f"{project.get('selected_topic', '')} {script_text}".lower(),
-    ))
-    seen = set()
-    for directory in (WORKSPACE / "footage", WORKSPACE / "downloaded_clips"):
-        if not directory.is_dir():
-            continue
-        for path in directory.rglob("*"):
-            if (not path.is_file() or not path.name.casefold().startswith("pexels_")
-                    or path.suffix.lower() not in {".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"}):
-                continue
-            try:
-                resolved = path.resolve(strict=True)
-                resolved.relative_to(WORKSPACE.resolve())
-                if str(resolved) in seen:
-                    continue
-                duration, width, height, orientation = probe_footage(resolved)
-            except (OSError, ValueError, TypeError, subprocess.SubprocessError):
-                continue
-            if (duration < 3 or width < 720 or height < 1280 or height <= width
-                    or orientation not in {"vertical", "portrait"}):
-                continue
-            seen.add(str(resolved))
-            metadata = catalog_by_path.get(str(resolved), {})
-            tags = metadata.get("tags", []) if isinstance(metadata, dict) else []
-            searchable = " ".join([
-                resolved.name,
-                str(metadata.get("description", "")) if isinstance(metadata, dict) else "",
-                " ".join(str(tag) for tag in tags) if isinstance(tags, list) else "",
-            ]).lower()
-            relevance = sum(term in searchable for term in relevance_terms)
-            use_count = int(metadata.get("use_count", 0) or 0) if isinstance(metadata, dict) else 0
-            candidates.append((relevance, use_count, str(resolved), resolved, float(duration), tags))
-
-    if not candidates:
-        raise FileNotFoundError("no usable existing local Pexels footage is available for storyboard fallback")
-    candidates.sort(key=lambda item: (-item[0], item[1], item[2]))
-    selected = candidates[:min(5, len(candidates))]
-    roles = ("hook", "explanation", "example", "payoff", "conclusion")
-    clips = []
-    topic = str(project.get("selected_topic") or "the selected topic").strip()
-    for index, (_, _, _, path, duration, tags) in enumerate(selected):
-        tag_text = ", ".join(str(tag).strip() for tag in tags[:4] if str(tag).strip()) if isinstance(tags, list) else ""
-        scene = tag_text or f"Existing footage supporting {topic}"
-        clips.append({
-            "path": str(path),
-            "duration": min(max(duration, 3.0), 8.0),
-            "scene": scene,
-            "visual_role": roles[min(index, len(roles) - 1)],
-            "shot_type": "medium",
-            "motion": "slow_push",
-            "reframe": "center",
-            "zoom": 1.0,
-            "transition": "cut" if index == 0 else "crossfade",
-            "caption": scene[:48],
-            "caption_style": "normal",
-            "emphasis": index == 0,
-        })
-    project["clips"] = clips
-    atomic_json(manifest_path, project)
-    return [clip["path"] for clip in clips]
 
 
 def _validate_rendered_duration(path, *, max_duration_s=MAX_MUSIC_VIDEO_DURATION_SECONDS):
@@ -825,8 +565,7 @@ def _enforce_story_script(script_path, strategy_path):
         line_word_counts = [_spoken_word_count(line) for line in lines]
         if (len(lines) == STORY_LINE_COUNT
                 and lines[0] == selected_hook
-                and all(MIN_STORY_WORDS_PER_LINE <= count <= MAX_STORY_WORDS_PER_LINE
-                        for count in line_word_counts)
+                and tuple(line_word_counts) == STORY_LINE_WORD_COUNTS
                 and MIN_STORY_WORDS <= word_count <= MAX_STORY_WORDS):
             activity("production", "story_script_guard", "SUCCESS", {
                 "story_lines": len(lines), "words": word_count,
@@ -839,19 +578,21 @@ def _enforce_story_script(script_path, strategy_path):
                 "story_lines": len(lines), "words": word_count,
                 "words_per_line": line_word_counts, "maximum_words": MAX_STORY_WORDS,
             }, error="story script did not meet the three-line limit after two rewrites")
-            log("STAGE_FAILED=scriptwriting; story must be three lines of 6–12 words, "
-                "24–30 words total, starting with the selected hook")
+            log("STAGE_FAILED=scriptwriting; story must contain line counts "
+                f"{STORY_LINE_WORD_COUNTS} ({MIN_STORY_WORDS} total) at "
+                f"{STORY_TARGET_WORDS_PER_SECOND:.1f} words per second, starting with the selected hook")
             return False
         rewrite_prompt = f"""
-ROBLOX SHORT STORY SCRIPT CORRECTION — attempt {attempt + 1} of 2
-Rewrite the spoken story at exactly {script_path}. Output exactly three short lines, with
-{MIN_STORY_WORDS_PER_LINE}–{MAX_STORY_WORDS_PER_LINE} spoken words per line and
-{MIN_STORY_WORDS}–{MAX_STORY_WORDS} words total. Make the narration long enough to fill nearly
-the full 12 seconds at a clear, natural conversational pace. Keep the selected hook as the exact first line:
+ROBLOX RANDOM STORY SCRIPT CORRECTION — attempt {attempt + 1} of 2
+Rewrite the spoken story at exactly {script_path}. Output exactly three lines with
+{STORY_LINE_WORD_COUNTS[0]}, {STORY_LINE_WORD_COUNTS[1]}, and {STORY_LINE_WORD_COUNTS[2]} spoken words respectively
+({MIN_STORY_WORDS} words total), targeting
+{STORY_TARGET_WORDS_PER_SECOND:.1f} words per second across 12 seconds. Keep the selected hook as the exact first line:
 {selected_hook}
-Make it a playful, fast-moving Roblox-inspired game skit about the selected topic: hook, setup,
-surprise, payoff. Use natural spoken dialogue or narration, not lyrics, rhyme, or singing. Do not
-add a title, stage directions, extra lines, factual claims, or an intro/outro. Do not modify any
+Make it a fresh, playful, surreal fictional mini-story with a strange rule, an escalating
+complication, and a funny visual payoff. Use natural spoken dialogue or narration, not lyrics,
+rhyme, or singing. Do not
+add a title, stage directions, extra lines, or an intro/outro. Do not modify any
 other artifact. The current file has {len(lines)} lines and {word_count} words.
 """
         if _run_cycle_stage(f"story_script_correction_{attempt + 1}", rewrite_prompt,
@@ -863,190 +604,24 @@ other artifact. The current file has {len(lines)} lines and {word_count} words.
     return False
 
 
-def _generate_cycle_narration(script_path, narration_path, strategy_path):
-    """Generate canonical narration between 12 and 15 seconds, correcting measured timing."""
-    timings_path = Path(str(narration_path) + ".timings.json")
-    source_path = Path(str(narration_path) + ".source.json")
-    try:
-        strategy = json.loads(Path(strategy_path).read_text(encoding="utf-8"))
-        selected_hook = str(strategy.get("selected_hook") or "").strip()
-    except (OSError, ValueError, TypeError, json.JSONDecodeError):
-        selected_hook = ""
-
-    max_attempts = 4
-    for attempt in range(max_attempts):
-        activity("production", "narration_generation", "STARTED", {
-            "script": str(script_path), "attempt": attempt + 1, "max_attempts": max_attempts,
-        })
-        command = [str(HERMES_PYTHON), str(BASE_DIR / "production" / "edge_tts_narration.py"),
-                   str(script_path), str(narration_path)]
-        try:
-            result = subprocess.run(command, cwd=BASE_DIR, capture_output=True, text=True,
-                                    check=False, timeout=300)
-        except (OSError, subprocess.SubprocessError) as exc:
-            if attempt + 1 < max_attempts:
-                delay = min(120, 30 * (attempt + 1))
-                activity("production", "narration_generation", "WARNING", {
-                    "attempt": attempt + 1, "max_attempts": max_attempts,
-                    "retry_delay_s": delay,
-                }, error=f"transient Edge TTS process failure: {type(exc).__name__}: {exc}")
-                log(f"NARRATION_RETRY=process attempt={attempt + 1}/{max_attempts}; delay={delay}s; "
-                    f"error={type(exc).__name__}")
-                time.sleep(delay)
-                continue
-            activity("production", "narration_generation", "FAILED", {
-                "attempt": attempt + 1, "max_attempts": max_attempts,
-            }, error=exc)
-            return None
-        if result.stdout:
-            log(result.stdout.strip()[-1200:])
-        if result.returncode != 0:
-            if result.stderr:
-                log(result.stderr.strip()[-1200:])
-            detail = (result.stderr or "") + "\n" + (result.stdout or "")
-            transient = any(token in detail.casefold() for token in (
-                "429", "wsserverhandshakeerror", "clienterror", "server disconnected",
-                "temporarily unavailable", "connection reset", "timed out",
-            ))
-            if transient and attempt + 1 < max_attempts:
-                delay = min(120, 30 * (attempt + 1))
-                activity("production", "narration_generation", "WARNING", {
-                    "exit_code": result.returncode, "attempt": attempt + 1,
-                    "max_attempts": max_attempts, "retry_delay_s": delay,
-                    "retryable": True,
-                }, error="transient canonical Edge TTS provider failure")
-                log(f"NARRATION_RETRY=provider attempt={attempt + 1}/{max_attempts}; "
-                    f"delay={delay}s; status={'429' if '429' in detail else 'transient'}")
-                time.sleep(delay)
-                continue
-            activity("production", "narration_generation", "FAILED", {
-                "exit_code": result.returncode, "attempt": attempt + 1,
-                "max_attempts": max_attempts, "retryable": transient,
-            }, error="canonical Edge TTS narration generation failed")
-            return None
-        if not narration_path.is_file() or not timings_path.is_file() or not source_path.is_file():
-            activity("production", "narration_generation", "FAILED", {
-                "attempt": attempt + 1,
-            }, error="canonical narration metadata is incomplete")
-            return None
-        last_error = None
-        try:
-            timing = json.loads(timings_path.read_text(encoding="utf-8"))
-            duration = float(timing.get("audio_duration_s") or 0)
-            if duration <= 0:
-                raise ValueError("narration duration must be positive")
-        except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-            duration = None
-            last_error = exc
-        if duration is not None and MIN_NARRATION_DURATION_SECONDS <= duration < MAX_NARRATION_DURATION_SECONDS:
-            activity("production", "narration_duration_guard", "SUCCESS", {
-                "duration_s": duration,
-                "minimum_duration_s_inclusive": MIN_NARRATION_DURATION_SECONDS,
-                "maximum_duration_s_exclusive": MAX_NARRATION_DURATION_SECONDS,
-            })
-            activity("production", "narration_generation", "SUCCESS", {
-                "narration": str(narration_path), "timings": str(timings_path),
-                "source": str(source_path), "attempt": attempt + 1,
-            })
-            return duration
-        if duration is not None:
-            last_error = ValueError(
-                f"narration is {duration:.3f}s; required range is "
-                f"{MIN_NARRATION_DURATION_SECONDS:.1f}s to under "
-                f"{MAX_NARRATION_DURATION_SECONDS:.1f}s"
-            )
-
-        activity("production", "narration_duration_guard", "WARNING", {
-            "minimum_duration_s_inclusive": MIN_NARRATION_DURATION_SECONDS,
-            "maximum_duration_s_exclusive": MAX_NARRATION_DURATION_SECONDS,
-            "attempt": attempt + 1,
-        }, error=last_error)
-        if duration is None:
-            activity("production", "narration_generation", "FAILED", {
-                "attempt": attempt + 1,
-            }, error="narration timing evidence is invalid; cannot measure duration")
-            return None
-        if attempt + 1 == max_attempts:
-            activity("production", "narration_generation", "FAILED", {
-                "attempt": attempt + 1,
-            }, error="narration remained outside the 12–15 second target after script corrections")
-            log(
-                "STAGE_FAILED=narration; duration must be at least "
-                f"{MIN_NARRATION_DURATION_SECONDS:.1f}s and under "
-                f"{MAX_NARRATION_DURATION_SECONDS:.1f}s"
-            )
-            return None
-
-        current_words = _spoken_word_count(Path(script_path).read_text(encoding="utf-8").strip())
-        if duration < MIN_NARRATION_DURATION_SECONDS:
-            target_words = min(
-                MAX_NARRATION_WORDS,
-                max(MIN_NARRATION_WORDS + 1,
-                    math.ceil(current_words * 12.5 / max(duration, 0.1))),
-            )
-            minimum_words = max(MIN_NARRATION_WORDS, target_words - 3)
-            correction_instruction = (
-                f"Expand the script to between {minimum_words} and {target_words} spoken words. "
-                "Add one useful, factual example or clarify the payoff; do not add filler."
-            )
-        else:
-            target_words = max(
-                MIN_NARRATION_WORDS,
-                min(MAX_NARRATION_WORDS - 1,
-                    math.floor(current_words * 14.0 / duration)),
-            )
-            minimum_words = None
-            correction_instruction = (
-                f"Condense the script to no more than {target_words} spoken words while "
-                "preserving the key fact, caveat, and payoff."
-            )
-        correction_prompt = f"""
-NARRATION DURATION CORRECTION — attempt {attempt + 1} of {max_attempts - 1}
-Read the research at {Path(strategy_path).parent / 'topic_research.json'} and strategy at
-{strategy_path}. Rewrite the spoken narration at exactly {script_path}. {correction_instruction}
-The prior canonical Edge TTS narration measured {duration:.3f} seconds; the new narration must be
-at least {MIN_NARRATION_DURATION_SECONDS:.1f} seconds and under {MAX_NARRATION_DURATION_SECONDS:.1f}
-seconds when synthesized. Keep this exact selected hook as the
-opening words: {selected_hook}
-Keep one key factual point, its essential caveat, and a clear payoff.
-Output only spoken narration in the script file; do not modify any other cycle files.
-"""
-        if _run_cycle_stage(f"narration_duration_correction_{attempt + 1}", correction_prompt,
-                            [script_path]) is None:
-            activity("production", "narration_generation", "FAILED", {
-                "attempt": attempt + 1,
-            }, error="script correction for narration duration failed")
-            return None
-        corrected_script = script_path.read_text(encoding="utf-8").strip()
-        corrected_words = _spoken_word_count(corrected_script)
-        if (corrected_words > target_words
-                or (minimum_words is not None and corrected_words < minimum_words)):
-            activity("production", "narration_script_correction", "WARNING", {
-                "spoken_words": corrected_words,
-                "minimum_spoken_words": minimum_words,
-                "maximum_spoken_words": target_words,
-            }, error="corrected narration missed the requested word range; remeasuring next attempt")
-    return None
-
-
 def _fallback_roblox_prompt(selected_topic, selected_hook, script):
     """Create a compact Roblox-style story prompt if model prompt-writing fails."""
     dialogue = "\n".join(line.strip() for line in str(script).splitlines() if line.strip())
     return f"""FORMAT: Exactly 12 seconds, vertical 9:16, 720P, polished Roblox-inspired stylized 3D blocky animation.
 STYLE: Bright crisp daylight, vivid colors, chunky geometric avatars, exaggerated expressive faces and poses, clean foreground subject, and smooth dynamic camera movement. Use original characters and assets; do not copy branded avatars or use platform logos.
-GAME WORLD AND CHARACTERS: Turn the selected topic into a funny, surreal, easy-to-follow mini story in one cohesive blocky game world, with readable avatar reactions and clean silhouettes.
+GAME WORLD AND CHARACTERS: Depict the strange fictional rule from the supplied script as a funny, surreal, easy-to-follow mini story in one cohesive blocky game world, with readable avatar reactions and clean silhouettes.
 [0-4s]: Establish the strange premise and protagonist in an immediate vertical wide shot. Match spoken line 1 to the action.
 [4-8s]: Show the problem or unexpected complication with a dynamic close-up and quick cut. Match spoken line 2 to the action.
 [8-12s]: Land a clear comedic visual payoff with a pullback or reveal. Match spoken line 3 to the action.
-Use one friendly narrator with natural conversational speech, clear voice-synced delivery, and a lively pace that fills nearly all 12 seconds; zero dead air at the start or between beats. Speak the supplied lines exactly in order. Do not add words or dialogue:
+Use one friendly narrator with clear rapid speech at 4.9 words per second, voice-synced across 12 seconds; zero dead air at the start or between beats. Speak the supplied 59 words exactly in order. Do not add words or dialogue:
 {dialogue}
-The topic is {selected_topic}. Keep the scene funny, warm, age-appropriate, and easy to understand without prior Roblox knowledge. Use expressive blocky animation, quick but readable action, and a clean ending.
-AUDIO: Crisp native sound effects matched to the action, subtle original game ambience, and clear voice-synced narration. Use no rap, lyrics, songs, loud music, or copyrighted game audio.
+Use only the fictional premise in the supplied script. Keep the scene funny, warm, age-appropriate, and easy to understand without prior Roblox knowledge. Use expressive blocky animation, quick but readable action, and a clean ending.
+AUDIO: Clear voice-synced narration, crisp native sound effects matched to the action, subtle original game ambience, and exactly one original low-volume instrumental background music bed. Keep the same music continuous at a consistent style and level from start to finish; do not switch tracks or add separate music cues. Keep narration and game effects clear above it. Use no copyrighted game audio.
 CAMERA: Smooth tracking, purposeful quick cuts, and strong vertical composition; keep the avatars and action centered. Never use a static camera.
 EXCLUSIONS: No baked-in captions, on-screen text, UI, logos, watermarks, blurry faces, real people, stock footage, Pexels, or external clips. The supplied three lines are the only spoken words."""
 
 
-def _try_agnes_roblox_video(common, *, selected_topic, research_path, strategy_path,
+def _try_agnes_roblox_video(common, *, selected_topic, strategy_path,
                             script_path, manifest_path, output_path):
     prompt_path = manifest_path.parent / "agnes_video_prompt.txt"
     try:
@@ -1071,29 +646,33 @@ def _try_agnes_roblox_video(common, *, selected_topic, research_path, strategy_p
         }, error="story script must contain exactly three spoken lines")
         return False
     prompt_request = common + f"""
-STAGE 4A — AGNES ROBLOX-STYLE GAME STORY PROMPT
-Read {research_path}, {strategy_path}, and the three spoken story lines in {script_path}. Write a
-concrete production-ready Agnes prompt for a Roblox-inspired animated game short about {selected_topic}.
-The supplied script is the only speech and must be spoken naturally, not sung or rapped.
+STAGE 4A — AGNES RANDOM ROBLOX-STYLE GAME STORY PROMPT
+Read {strategy_path} and the three spoken story lines in {script_path}. Write a
+concrete production-ready Agnes prompt for a Roblox-inspired animated fictional mini-story.
+The supplied script is the only speech and must be spoken naturally, not sung.
 
 Write exactly these sections: FORMAT, STYLE, GAME WORLD AND CHARACTERS, [0-4s], [4-8s],
 [8-12s], CAMERA, AUDIO, EXCLUSIONS. Make a complete 12-second, 720p, vertical 9:16 mini story in an original blocky
 sandbox-game aesthetic: chunky geometric avatars, simple expressive faces, vivid colors, readable
 gameplay-like movement, and a cohesive game map. Use original avatars and environments; no Roblox
-logos, copied characters, or recognizable branded assets. Depict the selected topic as a relatable
-playful game scenario with a hook, setup, unexpected twist, and visual payoff.
+logos, copied characters, or recognizable branded assets. Depict the story's strange fictional
+rule with a hook, setup, escalating complication, unexpected twist, and visual payoff.
 
 Use [0-4s] to establish the premise and deliver line 1, [4-8s] to show the complication and deliver
 line 2, and [8-12s] to land the visual gag/payoff and deliver line 3. Include camera action and
 character movement in every beat. Show the three supplied lines exactly and in order. Use one friendly conversational narrator with
-clear diction and voice-synced delivery; the 24–30 words should fill nearly all 12 seconds at a
-natural lively pace, with zero dead air at the start or between beats. Do not add speech, singing,
+clear, rapid diction and voice-synced delivery at 4.9 spoken words per second: 19, 20, and 20 words
+across the three 4-second beats (59 total), with zero dead air at the start or between beats.
+Do not add speech, singing,
 lyrics, or dialogue.
 Keep the idea entertaining and age-appropriate; the visual story should make sense without outside context.
 
 Use smooth dynamic camera movement, purposeful cuts, readable avatar expressions, and a strong
-centered portrait composition. Native audio should contain the exact spoken script plus crisp,
-original sound effects matched to the action and subtle game ambience. No rap, songs, loud music,
+centered portrait composition. Native audio should contain the exact spoken script, crisp original
+sound effects matched to the action, subtle game ambience, and exactly one original, low-volume
+instrumental background music bed. Keep the same bed continuous in style and level from start to
+finish; do not switch tracks or add separate cues. Keep narration and effects clear above it. No
+lyrics,
 captions, on-screen text, UI, logos, watermarks, Pexels, stock footage, or external clips.
 Return only the finished prompt, under 350 words. Save it at exactly {prompt_path}; do not edit the
 manifest or generate video in this prompt stage. End with AGNES_PROMPT_FILE={prompt_path}.
@@ -1150,8 +729,8 @@ Use the preceding structured prompt unchanged:
 Invoke the agnes_video_generator tool exactly once with that complete prompt unchanged and
 output_path exactly {generated_video_path}. The result is the entire finished Roblox-inspired,
 blocky 3D game story: 12 seconds, vertical 9:16, with expressive original avatars, the supplied
-spoken story, and subtle native game ambience. Never turn the script into rap or a music video.
-Do not add stock footage, a separate soundtrack, captions, or on-screen text. Do not call another
+spoken story, native game ambience, and one continuous original instrumental music bed. Keep the
+music consistent from start to finish. Do not add stock footage, separate music, captions, or on-screen text. Do not call another
 video service, generate or edit a substitute clip, or modify any other cycle files. Wait for the
 tool result and report its video_path. End with
 AGNES_VIDEO_FILE={generated_video_path}.
@@ -1199,7 +778,8 @@ AGNES_VIDEO_FILE={generated_video_path}.
         project["music"] = None
         project["audio_plan"] = {
             "audio_source": "agnes_native",
-            "music_intent": {"mood": "playful game ambience", "energy": 0.5},
+            "music_intent": {"mood": "playful instrumental", "energy": 0.35,
+                             "arrangement": "one continuous consistent background bed"},
         }
         project["output"] = str(Path(output_path).resolve())
         project["clips"] = clips
@@ -1238,226 +818,6 @@ AGNES_VIDEO_FILE={generated_video_path}.
     })
     log("AGNES_VIDEO=SUCCESS; using Agnes-generated 12-second Roblox-style story and native audio")
     return True
-
-
-def _search_existing_vertical_pexels(query):
-    """Select a downloaded Pexels portrait clip without contacting a downloader."""
-    result = subprocess.run([
-        str(HERMES_PYTHON), str(BASE_DIR / "production" / "footage_search.py"), *query.split(),
-    ], cwd=BASE_DIR, capture_output=True, text=True, check=False, timeout=90)
-    output = result.stdout or ""
-    if output:
-        log("LOCAL_PEXELS_SEARCH=" + output.strip()[-1400:])
-    candidates = []
-    for line in output.splitlines():
-        match = re.search(r"(?:^|\|\s*)path=(.+?)\s*$", line)
-        if match:
-            candidates.append(Path(match.group(1).strip()))
-    for path in candidates:
-        try:
-            resolved = path.resolve(strict=True)
-            duration, width, height, orientation = probe_footage(resolved)
-        except (OSError, ValueError, TypeError):
-            continue
-        if (resolved.is_file() and resolved.name.casefold().startswith("pexels_")
-                and duration >= 2 and width >= 720 and height >= 1280
-                and orientation in {"vertical", "portrait"}):
-            return resolved
-    return None
-
-
-def _append_agnes_pexels_tail(*, selected_topic, script_path, narration_timings_path,
-                              narration_duration_s, manifest_path):
-    """Create the post-Agnes Pexels scene for the complete delayed voice-over."""
-    try:
-        project = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-        clips = project.get("clips")
-        visual = project.get("visual_generation") or {}
-        if (visual.get("provider") != "Agnes AI" or not isinstance(clips, list)
-                or not clips or clips[0].get("visual_role") != "generated_short_story"):
-            return True
-        agnes_duration = float(visual.get("agnes_segment_duration_s") or 12.0)
-        script = Path(script_path).read_text(encoding="utf-8").strip()
-        token_matches = list(re.finditer(r"[\w]+(?:['’][\w]+)*", script, flags=re.UNICODE))
-        timing_data = json.loads(Path(narration_timings_path).read_text(encoding="utf-8"))
-        timed_tokens = []
-        for boundary in timing_data.get("word_boundaries", []):
-            boundary_tokens = re.findall(
-                r"[\w]+(?:['’][\w]+)*", str(boundary.get("text", "")), flags=re.UNICODE,
-            )
-            timed_tokens.extend((token, float(boundary.get("start_s", 0)),
-                                 float(boundary.get("end_s", 0)))
-                                for token in boundary_tokens)
-        if (len(timed_tokens) != len(token_matches)
-                or [token.casefold() for token, _, _ in timed_tokens]
-                != [match.group(0).casefold() for match in token_matches]):
-            raise ValueError("narration timings do not align with the full script")
-
-        if not timed_tokens or not token_matches:
-            raise ValueError("canonical narration has no timed spoken words")
-        tail_phrase = script
-        tail_duration = narration_duration_s
-        activity("production", "agnes_pexels_tail", "STARTED", {
-            "agnes_duration_s": round(agnes_duration, 3),
-            "delayed_voiceover_s": round(tail_duration, 3),
-            "voiceover_words": len(token_matches),
-        })
-        query = " ".join(f"{selected_topic} {tail_phrase}".split()[:14])
-        pexels_path = _search_existing_vertical_pexels("drone aerial landscape nature")
-        if pexels_path is None:
-            log("LOCAL_PEXELS_DRONE_NOT_FOUND=true; trying existing topic-matched vertical clips")
-            pexels_path = _search_existing_vertical_pexels(query)
-        if pexels_path is None:
-            raise FileNotFoundError("no existing vertical Pexels clip matched the drone or topic search")
-        pexels_duration, width, height, orientation = probe_footage(pexels_path)
-        if (not pexels_path.is_file() or pexels_duration < 2
-                or width < 720 or height < 1280 or orientation != "vertical"):
-            raise ValueError("Pexels continuation failed portrait-video validation")
-
-        clips[0]["narration_text"] = ""
-        clips[0]["narration_passage_locked"] = True
-        clips[0]["visual_only"] = True
-        clips[0]["narration_weight_s"] = agnes_duration
-        clips[0]["timeline_start_s"] = 0.0
-        clips[0]["timeline_end_s"] = agnes_duration
-        clips.append({
-            "path": str(pexels_path),
-            "duration": pexels_duration,
-            "narration_weight_s": tail_duration,
-            "narration_passage_locked": True,
-            "scene": "Cinematic Pexels narration after Agnes",
-            "narration_text": tail_phrase,
-            "visual_role": "pexels_narration_tail",
-            "loop_source": True,
-            "shot_type": "medium_shot",
-            "motion": "slow_push",
-            "reframe": "center",
-            "zoom": 1.0,
-            "transition": "cut",
-            "caption": "",
-            "timeline_start_s": agnes_duration,
-            "timeline_end_s": round(agnes_duration + tail_duration, 3),
-            "caption_y_fraction": 0.64,
-            "caption_style": "normal",
-            "emphasis": False,
-        })
-        visual.update({"tail_provider": "Pexels", "tail_video": str(pexels_path),
-                       "tail_duration_s": round(tail_duration, 3),
-                       "narration_start_s": agnes_duration})
-        project["visual_generation"] = visual
-        project["clips"] = clips
-        project["narration_start_offset_s"] = agnes_duration
-        atomic_json(manifest_path, project)
-        activity("production", "agnes_pexels_tail", "SUCCESS", {
-            "path": str(pexels_path),
-            "after_s": round(agnes_duration, 3),
-            "delayed_voiceover_s": round(tail_duration, 3),
-            "voiceover_words": len(token_matches),
-        })
-        log(f"AGNES_PEXELS_TAIL=SUCCESS; narrator_starts_s={agnes_duration:.3f}; voiceover_s={tail_duration:.3f}")
-        return True
-    except (OSError, ValueError, TypeError, json.JSONDecodeError,
-            subprocess.SubprocessError, RuntimeError) as exc:
-        try:
-            failed_project = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-            if (failed_project.get("visual_generation") or {}).get("provider") == "Agnes AI":
-                failed_project["clips"] = []
-                failed_project.pop("visual_generation", None)
-                failed_project.pop("narration_start_offset_s", None)
-                atomic_json(manifest_path, failed_project)
-        except (OSError, ValueError, TypeError, json.JSONDecodeError):
-            pass
-        activity("production", "agnes_pexels_tail", "FAILED", {
-            "fallback": "visual_storyboard",
-        }, error=f"{type(exc).__name__}: {exc}")
-        log(f"AGNES_PEXELS_TAIL=FAILED; using visual storyboard ({type(exc).__name__}: {exc})")
-        return False
-
-
-def _make_agnes_narration_continuation(*, script_path, strategy_path, narration_path,
-                                       full_duration_s, manifest_path):
-    """Replace full-script TTS with only the text after Agnes's exact spoken hook."""
-    cycle_dir = Path(manifest_path).parent.resolve()
-    script_path = Path(script_path).resolve(strict=True)
-    narration_path = Path(narration_path).resolve(strict=True)
-    timings_path = Path(str(narration_path) + ".timings.json")
-    source_path = Path(str(narration_path) + ".source.json")
-    strategy = json.loads(Path(strategy_path).read_text(encoding="utf-8"))
-    hook = str(strategy.get("selected_hook") or "").strip()
-    script = script_path.read_text(encoding="utf-8").strip()
-    script_words = list(re.finditer(r"[\w]+(?:['’][\w]+)*", script, flags=re.UNICODE))
-    hook_words = list(re.finditer(r"[\w]+(?:['’][\w]+)*", hook, flags=re.UNICODE))
-    if not hook_words or len(script_words) <= len(hook_words):
-        raise ValueError("selected hook cannot be split from a non-empty narration continuation")
-    if ([item.group(0).casefold() for item in script_words[:len(hook_words)]]
-            != [item.group(0).casefold() for item in hook_words]):
-        raise ValueError("the canonical script does not begin with the exact selected hook")
-
-    original_timings = json.loads(timings_path.read_text(encoding="utf-8"))
-    timed_tokens = []
-    for boundary in original_timings.get("word_boundaries", []):
-        words = re.findall(r"[\w]+(?:['’][\w]+)*", str(boundary.get("text", "")), flags=re.UNICODE)
-        timed_tokens.extend((word, float(boundary.get("end_s", 0))) for word in words)
-    if ([word.casefold() for word, _ in timed_tokens]
-            != [item.group(0).casefold() for item in script_words]):
-        raise ValueError("full narration timings do not align to the canonical script")
-    hook_end_s = max(end for _, end in timed_tokens[:len(hook_words)])
-    continuation = script[script_words[len(hook_words) - 1].end():].lstrip(" \t,;:.?!—–-…\n")
-    continuation_path = cycle_dir / "narration_continuation.txt"
-    if continuation_path.parent != cycle_dir or _spoken_word_count(continuation) < 20:
-        raise ValueError("remaining script is too short for a distinct Agnes narration continuation")
-    continuation_path.write_text(continuation + "\n", encoding="utf-8")
-
-    with tempfile.TemporaryDirectory(prefix="agnes-narration-", dir=cycle_dir) as backup_dir:
-        backups = []
-        for path in (narration_path, timings_path, source_path):
-            backup = Path(backup_dir) / path.name
-            shutil.copy2(path, backup)
-            backups.append((path, backup))
-        try:
-            result = subprocess.run([
-                str(HERMES_PYTHON), str(BASE_DIR / "production" / "edge_tts_narration.py"),
-                str(continuation_path), str(narration_path),
-            ], cwd=BASE_DIR, capture_output=True, text=True, check=False, timeout=300)
-            if result.stdout:
-                log(result.stdout.strip()[-1200:])
-            if result.returncode != 0:
-                if result.stderr:
-                    log(result.stderr.strip()[-1200:])
-                raise RuntimeError("canonical Edge TTS failed for the post-Agnes continuation")
-
-            continuation_timings = json.loads(timings_path.read_text(encoding="utf-8"))
-            continuation_duration = float(continuation_timings.get("audio_duration_s") or 0)
-            expected_total = hook_end_s + continuation_duration
-            if (not MIN_NARRATION_DURATION_SECONDS <= expected_total < MAX_NARRATION_DURATION_SECONDS
-                    or abs(expected_total - full_duration_s) > 1.5):
-                raise ValueError(
-                    f"Agnes hook plus continuation is {expected_total:.3f}s versus the original "
-                    f"{full_duration_s:.3f}s; combined speech must remain 12 to under 15 seconds"
-                )
-            for path, backup in backups:
-                shutil.copy2(backup, cycle_dir / f"full_script_{path.name}")
-        except Exception:
-            for path, backup in backups:
-                shutil.copy2(backup, path)
-            continuation_path.unlink(missing_ok=True)
-            raise
-    project = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
-    project["narration_script_path"] = str(continuation_path)
-    project["agnes_spoken_hook"] = hook
-    project["agnes_hook_duration_s"] = round(hook_end_s, 3)
-    project["narration_total_spoken_duration_s"] = round(expected_total, 3)
-    atomic_json(manifest_path, project)
-    activity("production", "agnes_narration_continuation", "SUCCESS", {
-        "spoken_hook_words": len(hook_words),
-        "continuation_words": _spoken_word_count(continuation),
-        "hook_duration_s": round(hook_end_s, 3),
-        "continuation_duration_s": round(continuation_duration, 3),
-        "combined_spoken_duration_s": round(expected_total, 3),
-    })
-    log(f"AGNES_NARRATION_HANDOFF=hook_once; remaining_words={_spoken_word_count(continuation)}; "
-        f"combined_spoken_s={expected_total:.3f}")
-    return continuation_duration, continuation_path
 
 
 def _restore_full_script_narration(narration_path, manifest_path):
@@ -1630,26 +990,22 @@ def _autonomous_cycle_body():
     cycle_dir = ACTIVE_ACTIVITY.manifest_path.parent.resolve()
     cycle_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = ACTIVE_ACTIVITY.manifest_path.resolve()
-    research_path = cycle_dir / "topic_research.json"
     strategy_path = cycle_dir / "content_strategy.json"
     script_path = cycle_dir / "script.txt"
     narration_path = cycle_dir / "narration.mp3"
     output_path = cycle_dir / "final_video.mp4"
 
-    # 1. Observe only the user's explicitly approved creator channels, then select.
-    creator_intelligence = refresh_creator_intelligence()
-    research_status = creator_intelligence.get("status", "unavailable")
-    state["creator_research_status"] = research_status
-    selected_topic_result = select_topic(
-        creator_intelligence, learning_state=state,
-        recent_topics=_recent_cycle_topics(),
+    # 1. Select an unused fictional story seed.
+    selected_topic_result = select_story_seed(
+        learning_state=state,
+        recent_seeds=_recent_cycle_topics(),
     )
     selected_topic = str(selected_topic_result.get("selected_topic") or "").strip()
     if not selected_topic:
         activity("decision", "topic_selection", "FAILED", error="topic selector returned no selected topic")
         return False
-    # Create the canonical manifest immediately so early research/strategy failures
-    # still leave a recoverable cycle identity and selected-topic decision.
+    # Create the canonical manifest immediately so early strategy failures still
+    # leave a recoverable cycle identity and selected-seed decision.
     atomic_json(manifest_path, {
         "cycle_id": ACTIVE_ACTIVITY.cycle_id,
         "selected_topic": selected_topic,
@@ -1663,44 +1019,42 @@ def _autonomous_cycle_body():
         "narration": None,
         "music": None,
         "audio_plan": {
-            "video_mood": "playful Roblox-inspired game story",
+            "video_mood": "playful surreal fictional story",
             "audio_source": "agnes_native",
-            "music_intent": {"mood": "playful game ambience", "energy": 0.5},
+            "music_intent": {"mood": "playful instrumental", "energy": 0.35,
+                             "arrangement": "one continuous consistent background bed"},
             "sfx_events": [],
         },
         "publishing_metadata": {},
         "output": str(output_path),
     })
-    persist_creator_topic_learning(selected_topic_result, creator_intelligence)
-    activity("decision", "curated_topic_selected", "REPORTED", {
+    activity("decision", "random_story_seed_selected", "REPORTED", {
         "topic": selected_topic,
         "rationale": selected_topic_result.get("topic_selection_rationale", ""),
         "candidate_topics": selected_topic_result.get("candidate_topics", [])[:10],
         "avoidance_note": selected_topic_result.get("avoidance_note", ""),
-        "creator_research_status": research_status,
-        "source": "curated_creator_intelligence" if selected_topic_result.get("creator_evidence_available") else "editorial_fallback",
+        "source": "random_story_seed",
     })
 
     stored_analytics = load_self_learning_context()
-    strategy_context = build_strategy_context(selected_topic_result, stored_analytics, creator_intelligence)
+    strategy_context = build_strategy_context(selected_topic_result, stored_analytics)
     goal_path = WORKSPACE / "GOAL.md"
     common = f"""
 PROJECT ROOT: {BASE_DIR}
 CYCLE DIRECTORY: {cycle_dir}
 CANONICAL MANIFEST: {manifest_path}
-SELECTED TOPIC (authoritative; do not replace): {selected_topic}
+RANDOM STORY SEED (use as inspiration, then invent original details): {selected_topic}
 CHANNEL GOAL FILE: {goal_path}
 CURRENT-CYCLE CONTEXT:
 {json.dumps(strategy_context, ensure_ascii=False, indent=2)}
 
 GLOBAL EDITORIAL RULES:
-- Channel niche: everyday social psychology, human behaviour, relationships, social dynamics, communication, and practical social skills.
-- Audience: English-speaking teens and young adults. Use recognizable situations, simple language, and a fast visual payoff.
-- Make every Short an original Roblox-inspired gameplay story that dramatizes the selected topic through blocky avatars; do not turn it into a rap/music video or lecture.
-- Every video uses Agnes AI only: no Pexels, stock footage, external clips, post-clip narration, or separately mixed soundtrack. The generated clip and its native speech/game ambience are the complete video.
-- Keep the final video exactly 12 seconds. Write exactly three spoken lines with 6–12 words per line (24–30 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Make the narration fill nearly all 12 seconds at a natural lively pace.
+- Audience: English-speaking teens and young adults. Use simple language, absurd surprises, and a fast visual payoff.
+- Make every Short a fresh, original fictional Roblox-inspired mini-story with an everyday character and one strange world rule; do not turn it into a lecture.
+- Every video uses Agnes AI only: no Pexels, stock footage, external clips, post-clip narration, or separately mixed soundtrack. Agnes audio must include the voice, game sound effects, and one continuous original background music bed.
+- Keep the final video exactly 12 seconds. Write exactly three spoken lines with 19, 20, and 20 words respectively (59 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Target 4.9 spoken words per second with clear, rapid delivery.
 - Use polished stylized 3D Roblox-inspired blocky characters with vivid, coherent settings, crisp daylight, exaggerated readable facial expressions, and a clear visual story.
-- Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, and subtle game ambience; no singing, lyrics, rap, copyrighted game audio, or extra dialogue.
+- Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, subtle game ambience, and one continuous original music bed; no singing, copyrighted game audio, or extra dialogue.
 - Include a setup in [0-4s], a complication in [4-8s], and a comedic visual payoff in [8-12s]. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces, and static camera.
 - The Agnes prompt must be saved for every video and require Roblox-inspired visuals, exact natural speech, readable action, and no captions, readable text, UI, or logos. Do not copy branded avatars or existing characters.
 - Do not run AI QC, content audits, hook audits, post-render reviews, approval scores, or audio validation.
@@ -1711,35 +1065,22 @@ GLOBAL EDITORIAL RULES:
   false, and null, and no comments, trailing commas, or Python-only values such as None.
 """
 
-    # 2. Research the selected topic, not a new topic list.
-    research_prompt = common + f"""
-STAGE 1 — SELECTED-TOPIC FACTUAL RESEARCH
-Research ONLY this selected topic: {selected_topic}
-Use the write_file tool to create a UTF-8 JSON file at exactly: {research_path}; do not substitute
-a final-answer summary for the file.
-Use a compact structure with: selected_topic, plain_language_explanation, established_findings,
-important_caveats, common_misconceptions, everyday_examples, useful_takeaway, and sources.
-Each source must contain title, publisher, URL, and the exact claim it supports. Prefer primary
-research, reputable academic/health/psychology sources, or established institutions. Distinguish
-well-supported findings from hypotheses, popular labels, and uncertain interpretations.
-Do not write the script, storyboard, title, or publishing metadata in this stage.
-End your response with RESEARCH_FILE={research_path}.
-"""
-    if _run_cycle_stage("topic_research", research_prompt, [research_path]) is None:
-        return False
-
-    # 3. Turn the selected topic into an entertainment-led Roblox-style story and choose its hook.
+    # 2. Invent a fresh absurd story premise and choose its hook.
     strategy_prompt = common + f"""
-STAGE 2 — ROBLOX-STYLE STORY CONCEPT AND HOOK SELECTION
-Read {research_path}. Use the selected topic as inspiration for an entertaining, original
-Roblox-inspired game story. Use research only to avoid misleading implications; do not make a
-lesson or explain the topic.
+STAGE 2 — RANDOM ROBLOX-STYLE STORY CONCEPT AND HOOK SELECTION
+Invent a fresh, fully fictional, absurd mini-story for an original Roblox-inspired game world.
+Give the world one strange rule (for example, every lie makes someone taller), put an ordinary
+character in a recognizable situation, then escalate the problem into a funny visual payoff.
+Use the random story seed as loose inspiration. Vary the setting, character goal, and payoff from
+cycle to cycle, and keep the whole story clearly fictional.
+Keep it clear and easy to understand when heard once.
 Save JSON at exactly: {strategy_path}
 Include: core_viewer_problem, one_sentence_promise, viewer_relevance, growth_hypothesis,
-format_choice, story_beats, payoff, and exactly five short hook_candidates. Each candidate must
-be a natural spoken opening line of 6–10 words for a short Roblox-style skit. Select the most memorable playful opener and
-record its exact text as selected_hook, plus selected_hook_format and selection_reason.
-Avoid factual claims, fake urgency, insulting real people, or copying recognizable characters or stories.
+format_choice, story_beats, payoff, and exactly five hook_candidates. Each candidate must be a
+complete natural spoken first line of exactly 19 words that establishes the strange rule and
+character situation. Select the most memorable playful opener and record its exact text as
+selected_hook, plus selected_hook_format and selection_reason. Avoid fake urgency, insulting real
+people, or copying recognizable characters or stories.
 The selected_hook must be the exact first line of the three-line spoken story. Do not write the script or
 choose titles yet.
 End your response with STRATEGY_FILE={strategy_path}.
@@ -1761,18 +1102,17 @@ End your response with STRATEGY_FILE={strategy_path}.
         log(f"STAGE_FAILED=scriptwriting; canonical manifest was invalid before script stage: {exc}")
         return False
     script_prompt = common + f"""
-STAGE 3 — THREE-LINE ROBLOX SHORT STORY WRITING
-Read {research_path} and {strategy_path}. Write the complete spoken story to exactly:
+STAGE 3 — THREE-LINE RANDOM ROBLOX STORY WRITING
+Read {strategy_path}. Write the complete fictional spoken story to exactly:
 {script_path}
-Output exactly three short spoken lines, with 6–12 words per line and 24–30 words total. The narration
-must fill nearly all 12 seconds at a clear, natural conversational pace. The first
-line must exactly match selected_hook in {strategy_path}: {selected_hook}
-Create a fast, funny, relatable Roblox-inspired mini skit: line 1 hooks and establishes the premise,
-line 2 shows the complication, and line 3 lands a clear visual payoff.
-The situation should dramatize {selected_topic} through original blocky player avatars in a
-recognizable game scenario, not a generic success story. Write natural conversational narration
-or character dialogue that can be spoken clearly in 12 seconds. No rhyming, lyrics, singing,
-lesson, advice, or unsupported factual claims. Do not add a title, stage directions, ad-libs,
+Output exactly three spoken lines with 19, 20, and 20 words respectively (59 words total), targeting
+4.9 spoken words per second across the 12-second video. The first line must exactly match
+selected_hook in {strategy_path}: {selected_hook}
+Create a fast, funny, surreal Roblox-inspired mini-story: line 1 establishes a strange fictional
+rule, line 2 shows the character's escalating complication, and line 3 lands a ridiculous visual
+payoff. Make the premise feel fresh and random, not like a lesson, topic explainer, or generic
+success story. Use clear, direct language that can be spoken rapidly and understood on first listen.
+No rhyming, lyrics, singing, lesson, or advice. Do not add a title, stage directions, ad-libs,
 intro/outro, or extra lines. Do not imitate existing Roblox characters or story scripts. Do not
 edit {manifest_path} or any other cycle file. Do not generate audio, download footage, render, or
 create titles in this stage.
@@ -1831,7 +1171,7 @@ End with SCRIPT_FILE={script_path}.
 
     # Agnes generates the complete Roblox-style story and its native spoken/game audio.
     agnes_video_ready = _try_agnes_roblox_video(
-        common, selected_topic=selected_topic, research_path=research_path,
+        common, selected_topic=selected_topic,
         strategy_path=strategy_path, script_path=script_path,
         manifest_path=manifest_path, output_path=output_path,
     )
@@ -1884,14 +1224,14 @@ End with SCRIPT_FILE={script_path}.
     recent_titles = _recent_cycle_titles()
     metadata_prompt = common + f"""
 STAGE 5 — TITLE SELECTION AND SEO METADATA
-Read the canonical script at {script_path}, the topic research at {research_path}, the
-content strategy at {strategy_path}, and the rendered manifest at {manifest_path}. Choose a catchy,
+Read the canonical script at {script_path}, the content strategy at {strategy_path},
+and the rendered manifest at {manifest_path}. Choose a catchy,
 accurate title for the finished Roblox-style game story. The description should promote the skit and
-its funny, relatable story, not explain the topic or invent factual claims. Write one strict
+its funny fictional story. Write one strict
 JSON object to exactly {metadata_stage_path} with these fields:
 - title: a short, accurate title with 2-5 relevant, widely used niche hashtags, no more
   than 100 characters total including hashtags. Prefer 2-3 hashtags to preserve readable title text.
-- Keep the title tightly aligned with this authoritative selected topic: {selected_topic}
+- Keep the title tightly aligned with the actual fictional premise and payoff in the script, not the optional topic context.
   Preserve its core subject; a catchy rephrasing is fine, but do not switch to an adjacent idea.
 - title_candidates: exactly 10 distinct, publishable title objects, each with title, numeric
   score, and a short trigger. Every candidate title must include 2-5 relevant hashtags and
@@ -1900,13 +1240,10 @@ JSON object to exactly {metadata_stage_path} with these fields:
 - selected_title_score: the numeric score of the selected candidate.
 - selected_title_trigger: why this title best represents the video and creates clear curiosity.
 - description: 2-4 concise entertainment-focused sentences followed by 20-30 distinct,
-  relevant hashtags. Mix topic-specific terms with globally recognizable tags from Roblox,
-  gaming, Shorts, psychology, social behavior, and communication.
+  relevant hashtags. Use tags related to Roblox, gaming, animation, fictional stories, and Shorts.
   Avoid unrelated trend-bait, duplicate hashtags, and claims about search volume.
-- Use web_search to research current, globally common hashtags for this exact topic and niche
-  when the tool is available. Treat search results as evidence of relevance, not verified
-  search-volume rankings. If live research is unavailable, choose from this evergreen fallback
-  bank only where each tag fits the video: {" ".join(CORE_DESCRIPTION_HASHTAGS)}
+- Choose only hashtags that accurately describe this story and format. Use this fallback bank
+  only where each tag fits: {" ".join(CORE_DESCRIPTION_HASHTAGS)}
 - tags: exactly 5 distinct relevant tags, each no longer than 30 characters.
 - Recent titles from generated cycles: {json.dumps(recent_titles, ensure_ascii=False)}
 - Do not repeat or closely rephrase a recent title. If the topic overlaps, use a new, entertaining
@@ -2134,8 +1471,8 @@ def _resume_model_stage(stage, manifest_path, context, recovery):
         candidate = _next_unique_artifact(manifest_path.parent, "script_resume", ".txt")
         task = (
             f"Resume cycle {manifest['cycle_id']} at the script stage only. Write the script to {candidate}. "
-            f"Read {manifest_path.parent / 'topic_research.json'} and {manifest_path.parent / 'content_strategy.json'} "
-            "when present. Keep the established topic, channel niche, truthful claims, concise retention structure, and spoken style. "
+            f"Read {manifest_path.parent / 'content_strategy.json'} when present. Keep the established fictional seed, "
+            "three-beat structure, and spoken style. "
             "Do not synthesize narration, download footage, render, perform review/QC, or publish."
         )
     else:

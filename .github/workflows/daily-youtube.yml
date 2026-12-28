@@ -263,7 +263,8 @@ jobs:
             cycle_recovery.py
             publishing_metadata.py
             orchestrator.py
-            topic_selector.py
+            story_seed_selector.py
+            learning/update_learning.py
             daily_upload_ledger.py
             publishing_coordinator.py
             youtube_scheduler.py
@@ -271,7 +272,8 @@ jobs:
             growth_workspace/GOAL.md
             growth_workspace/scheduler.json
             audio/music_config.json
-            research/daily_trend_manager.py
+            AGENT_STRATEGY.md
+            growth_workspace/ALGORITHM.md
             production/agnes_video.py
             production/artifact_reuse.py
             production/edge_tts_narration.py
@@ -281,8 +283,6 @@ jobs:
             production/video_editor.py
             production/publish_slots.py
             production/storage_cleanup.py
-            production/footage_search.py
-            production/pexels_downloader.py
             scripts/daily_youtube.py
           )
           remote_has_git="$(codespace_ssh_retry \
