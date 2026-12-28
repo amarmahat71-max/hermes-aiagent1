@@ -2036,6 +2036,9 @@ METADATA_FILE={metadata_stage_path}.
             "reserved by another run" in detail
             or "a confirmed upload already exists for" in detail
             or "is not in a publishable state" in detail
+            # Another verified video occupies the day. Preserve the render
+            # and defer it; unresolved or ambiguous upload outcomes still fail closed.
+            or "a verified scheduled video already occupies this day" in detail
         )
         if slot_closed and slot_retry < 19:
             next_time = next_available_publish_time(after_publish_at=publish_at)
