@@ -154,7 +154,7 @@ TOOLS = [
     {"type": "function", "function": {"name": "run_command", "description": "Run a bounded project command. Supply argv as a list; shell syntax is unavailable.",
      "parameters": {"type": "object", "properties": {"argv": {"type": "array", "items": {"type": "string"}}}, "required": ["argv"]}}},
     {"type": "function", "function": {"name": "agnes_video_generator",
-     "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D random story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 42-word, three-line spoken script at 3.5 words per second with clear voice-synced delivery and no opening dead air, and include native sound effects/game ambience plus exactly one continuous original low-volume instrumental background music bed. Keep the bed consistent from start to finish. Use no baked-in captions, on-screen text, logos, watermarks, or branded characters.",
+     "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D random story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 42-word, three-line spoken script at 3.5 words per second with clear voice-synced delivery and no opening dead air, and include native sound effects/game ambience plus exactly one continuous original low-volume instrumental music bed. Match its steady approximately 105 BPM pulse to the narration at about two spoken words per beat, using a seven-beat phrase for each 14-word line; keep that tempo and bed uninterrupted from the first to last frame. Use no baked-in captions, on-screen text, logos, watermarks, or branded characters.",
      "parameters": {"type": "object", "properties": {
          "prompt": {"type": "string", "description": "The complete Agnes Roblox-style story-video prompt, including three timed visual beats, the exact three-line spoken script, blocky world/avatar actions, dynamic camera direction, exclusions, and native audio instructions."},
          "output_path": {"type": "string", "description": "Cycle-local agnes_source.mp4 path inside growth_workspace/cycles."}},
@@ -240,6 +240,8 @@ def run_agent(prompt: str, required_tool: str | None = None,
         "All videos are original Agnes AI Roblox-inspired blocky 3D stories with three timed 4-second "
         "visual beats and exactly three supplied spoken lines totaling 42 words at 3.5 words per second; "
         "include one continuous original instrumental background music bed in the generated video audio. "
+        "Match its steady approximately 105 BPM pulse to narration at about two spoken words per beat, "
+        "with one seven-beat phrase per 14-word line; keep tempo and music uninterrupted throughout. "
         "Never use stock footage, external video, post-clip narration, or separate music files. "
         "Use original avatars, natural speech, and subtle game sounds. Keep the final video to 12 seconds. "
         "Follow the user's stage instructions exactly. Never claim an artifact was written unless "

@@ -13,7 +13,8 @@ validates metadata and schedules through the shared publishing coordinator.
    three lines, targeting 42 words over 12 seconds (3.5 words/second).
 3. Agnes generates the original blocky scene and native audio. The audio prompt
    asks for the exact narration, game effects, ambience, and one continuous
-   original instrumental background bed at a consistent low level.
+   original instrumental bed at a consistent low level, pulsing at about 105 BPM
+   (two spoken words per beat) with one seven-beat phrase per 14-word line.
 4. The renderer preserves Agnes audio. Publishing keeps its existing artifact,
    metadata, duplicate, and scheduling safeguards.
 

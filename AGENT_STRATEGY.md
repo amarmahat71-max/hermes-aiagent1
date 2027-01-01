@@ -43,7 +43,9 @@ complication, then land a funny visual payoff. Deliver at 3.5 words per
 second with clear rapid speech and no opening dead air. Use vivid settings, expressive faces, dynamic camera
 movement, voice-synced delivery with no opening dead air, and crisp native sound
 effects plus one continuous original low-volume instrumental background music bed.
-Keep the same music bed throughout with no track switches or extra music cues.
+Keep a steady approximately 105 BPM pulse, about two spoken words per beat, and
+phrase each 14-word spoken line over seven beats. Keep the same groove and tempo
+throughout with no silence, track switches, or extra music cues.
 Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces,
 and static camera. Use original characters and assets; do not add lyrics or singing.
 

@@ -618,7 +618,7 @@ GAME WORLD AND CHARACTERS: Depict the strange fictional rule from the supplied s
 Use one friendly narrator with clear speech at 3.5 words per second, voice-synced across 12 seconds; zero dead air at the start or between beats. Speak the supplied 42 words exactly in order. Do not add words or dialogue:
 {dialogue}
 Use only the fictional premise in the supplied script. Keep the scene funny, warm, age-appropriate, and easy to understand without prior Roblox knowledge. Use expressive blocky animation, quick but readable action, and a clean ending.
-AUDIO: Clear voice-synced narration, crisp native sound effects matched to the action, subtle original game ambience, and exactly one original low-volume instrumental background music bed. Keep the same music continuous at a consistent style and level from start to finish; do not switch tracks or add separate music cues. Keep narration and game effects clear above it. Use no copyrighted game audio.
+AUDIO: Clear voice-synced narration, crisp native sound effects matched to the action, subtle original game ambience, and exactly one original low-volume instrumental background music bed. Use a steady approximately 105 BPM pulse so the narration averages about two spoken words per beat; align each 14-word line to one seven-beat phrase across its four-second visual beat. Keep the same groove and tempo continuous from the first to last frame; no pauses, drops, track switches, or extra music cues. Keep narration and game effects clear above it. Use no copyrighted game audio.
 CAMERA: Smooth tracking, purposeful quick cuts, and strong vertical composition; keep the avatars and action centered. Never use a static camera.
 EXCLUSIONS: No baked-in captions, on-screen text, UI, logos, watermarks, blurry faces, real people, stock footage, Pexels, or external clips. The supplied three lines are the only spoken words."""
 
@@ -672,8 +672,11 @@ Keep the idea entertaining and age-appropriate; the visual story should make sen
 Use smooth dynamic camera movement, purposeful cuts, readable avatar expressions, and a strong
 centered portrait composition. Native audio should contain the exact spoken script, crisp original
 sound effects matched to the action, subtle game ambience, and exactly one original, low-volume
-instrumental background music bed. Keep the same bed continuous in style and level from start to
-finish; do not switch tracks or add separate cues. Keep narration and effects clear above it. No
+instrumental background music bed. Use a steady approximately 105 BPM pulse, matching the 3.5-word-per-
+second narration at about two words per beat. Align each 14-word line to one seven-beat phrase over its
+four-second visual beat. Keep this same groove and tempo continuous from first frame to last, with no
+silence, dropouts, fills that disrupt speech, track switches, or extra cues. Keep narration and effects
+clear above it. No
 lyrics,
 captions, on-screen text, UI, logos, watermarks, Pexels, stock footage, or external clips.
 Return only the finished prompt, under 350 words. Save it at exactly {prompt_path}; do not edit the
@@ -731,8 +734,12 @@ Use the preceding structured prompt unchanged:
 Invoke the agnes_video_generator tool exactly once with that complete prompt unchanged and
 output_path exactly {generated_video_path}. The result is the entire finished Roblox-inspired,
 blocky 3D game story: 12 seconds, vertical 9:16, with expressive original avatars, the supplied
-spoken story, native game ambience, and one continuous original instrumental music bed. Keep the
-music consistent from start to finish. Do not add stock footage, separate music, captions, or on-screen text. Do not call another
+spoken story, native game ambience, and one continuous original instrumental music bed. Match the
+music's steady approximately 105 BPM pulse to the 3.5-word-per-second narration (about two words per
+beat), with one seven-beat phrase aligned to each 14-word line and four-second visual beat. Keep the
+same groove, tempo, and low music level from the first frame through the final frame, under the voice;
+do not add silence, switch tracks, or introduce a second cue. Do not add stock footage, separate music,
+captions, or on-screen text. Do not call another
 video service, generate or edit a substitute clip, or modify any other cycle files. Wait for the
 tool result and report its video_path. End with
 AGNES_VIDEO_FILE={generated_video_path}.
@@ -781,7 +788,7 @@ AGNES_VIDEO_FILE={generated_video_path}.
         project["audio_plan"] = {
             "audio_source": "agnes_native",
             "music_intent": {"mood": "playful instrumental", "energy": 0.35,
-                             "arrangement": "one continuous consistent background bed"},
+                             "arrangement": "one continuous bed at approximately 105 BPM, two narration words per beat, seven-beat phrase per 14-word line; steady tempo and level"},
         }
         project["output"] = str(Path(output_path).resolve())
         project["clips"] = clips
@@ -1024,7 +1031,7 @@ def _autonomous_cycle_body():
             "video_mood": "playful surreal fictional story",
             "audio_source": "agnes_native",
             "music_intent": {"mood": "playful instrumental", "energy": 0.35,
-                             "arrangement": "one continuous consistent background bed"},
+                             "arrangement": "one continuous bed at approximately 105 BPM, two narration words per beat, seven-beat phrase per 14-word line; steady tempo and level"},
             "sfx_events": [],
         },
         "publishing_metadata": {},
@@ -1056,7 +1063,7 @@ GLOBAL EDITORIAL RULES:
 - Every video uses Agnes AI only: no Pexels, stock footage, external clips, post-clip narration, or separately mixed soundtrack. Agnes audio must include the voice, game sound effects, and one continuous original background music bed.
 - Keep the final video exactly 12 seconds. Write exactly three spoken lines with 14 words each (42 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Target 3.5 spoken words per second with clear delivery.
 - Use polished stylized 3D Roblox-inspired blocky characters with vivid, coherent settings, crisp daylight, exaggerated readable facial expressions, and a clear visual story.
-- Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, subtle game ambience, and one continuous original music bed; no singing, copyrighted game audio, or extra dialogue.
+- Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, subtle game ambience, and one continuous original music bed with a steady approximately 105 BPM pulse. Match the 3.5-word-per-second narration at about two words per beat, phrasing each 14-word line over seven beats. Keep the same groove and tempo uninterrupted through all three lines; no singing, copyrighted game audio, or extra dialogue.
 - Include a setup in [0-4s], a complication in [4-8s], and a comedic visual payoff in [8-12s]. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces, and static camera.
 - The Agnes prompt must be saved for every video and require Roblox-inspired visuals, exact natural speech, readable action, and no captions, readable text, UI, or logos. Do not copy branded avatars or existing characters.
 - Do not run AI QC, content audits, hook audits, post-render reviews, approval scores, or audio validation.
