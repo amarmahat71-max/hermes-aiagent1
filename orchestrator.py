@@ -260,14 +260,16 @@ def check_system():
         return False
     return True
 
-def run_hermes(prompt, *, required_tool=None):
+def run_hermes(prompt, *, required_tool=None, allowed_tools=None):
     """Run a project-owned tool-calling session with configured provider failover."""
     global LAST_HERMES_FAILURE_KIND
     LAST_HERMES_FAILURE_KIND = None
     log("Calling the lightweight NVIDIA production agent.")
     activity("agent", "execution", "STARTED", {"component": "agent_runtime"})
     try:
-        output = agent_runtime.run_agent(prompt, required_tool=required_tool)
+        output = agent_runtime.run_agent(
+            prompt, required_tool=required_tool, allowed_tools=allowed_tools,
+        )
     except Exception as exc:
         LAST_HERMES_FAILURE_KIND = "execution"
         activity("agent", "execution", "FAILED", error=f"{type(exc).__name__}: {exc}")

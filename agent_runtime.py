@@ -157,7 +157,7 @@ TOOLS = [
      "description": "Generate the complete exactly 12-second, vertical 9:16, 720P Agnes AI Roblox-inspired blocky 3D random story from the supplied prompt. Follow its three timed 4-second visual beats, perform the exact 59-word, three-line spoken script at 4.9 words per second with clear voice-synced delivery and no opening dead air, and include native sound effects/game ambience plus exactly one continuous original low-volume instrumental background music bed. Keep the bed consistent from start to finish. Use no baked-in captions, on-screen text, logos, watermarks, or branded characters.",
      "parameters": {"type": "object", "properties": {
          "prompt": {"type": "string", "description": "The complete Agnes Roblox-style story-video prompt, including three timed visual beats, the exact three-line spoken script, blocky world/avatar actions, dynamic camera direction, exclusions, and native audio instructions."},
-         "output_path": {"type": "string", "description": "Destination MP4 path inside growth_workspace/cycles."}},
+         "output_path": {"type": "string", "description": "Cycle-local agnes_source.mp4 path inside growth_workspace/cycles."}},
          "required": ["prompt", "output_path"]}}},
 ]
 
@@ -167,8 +167,9 @@ def _agnes_video_generator(prompt: str, output_path: str) -> dict[str, str]:
         raise ValueError("prompt must contain 1 to 4000 characters")
     video_path = _safe_path(output_path)
     cycles_root = (ROOT / "growth_workspace" / "cycles").resolve()
-    if cycles_root not in video_path.parents or video_path.suffix.lower() != ".mp4":
-        raise ValueError("output_path must be an MP4 inside growth_workspace/cycles")
+    if (cycles_root not in video_path.parents or video_path.name != "agnes_source.mp4"
+            or video_path.suffix.lower() != ".mp4"):
+        raise ValueError("output_path must be a cycle-local agnes_source.mp4 inside growth_workspace/cycles")
     video_path.parent.mkdir(parents=True, exist_ok=True)
     from production.agnes_video import generate_video
 
@@ -188,7 +189,8 @@ def _call_tool(name: str, args: dict) -> object:
     return handlers[name](**args)
 
 
-def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
+def run_agent(prompt: str, required_tool: str | None = None,
+              allowed_tools: set[str] | tuple[str, ...] | list[str] | None = None) -> str | None:
     """Run against Nemotron, failing over to Groq when its provider fails."""
     global LAST_AGENT_ERROR
     LAST_AGENT_ERROR = None
@@ -245,15 +247,27 @@ def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
     )
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     empty_responses = 0
+    all_tool_names = {item["function"]["name"] for item in TOOLS}
+    if allowed_tools is None:
+        available_tool_names = ({required_tool} if required_tool else
+                                all_tool_names - {"agnes_video_generator"})
+    else:
+        available_tool_names = set(allowed_tools)
+    if required_tool and required_tool not in available_tool_names:
+        LAST_AGENT_ERROR = f"required tool is not allowed in this agent stage: {required_tool}"
+        return None
+    if available_tool_names - all_tool_names:
+        LAST_AGENT_ERROR = "unknown allowed tool: " + ", ".join(sorted(available_tool_names - all_tool_names))
+        return None
+    available_tools = [item for item in TOOLS
+                       if item["function"]["name"] in available_tool_names]
     required_tool_pending = required_tool
-    if required_tool_pending and required_tool_pending not in {
-        item["function"]["name"] for item in TOOLS
-    }:
+    if required_tool_pending and required_tool_pending not in available_tool_names:
         LAST_AGENT_ERROR = f"unknown required tool: {required_tool_pending}"
         return None
     while True:
         provider = providers[active_provider]
-        body = {"model": provider["model"], "messages": messages, "tools": TOOLS,
+        body = {"model": provider["model"], "messages": messages, "tools": available_tools,
                 "tool_choice": ({"type": "function", "function": {"name": required_tool_pending}}
                                 if required_tool_pending else "auto"),
                 "temperature": 0.2, "max_tokens": 8192}
@@ -351,6 +365,8 @@ def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
         for call in calls:
             function = call.get("function", {})
             try:
+                if function.get("name") not in available_tool_names:
+                    raise ValueError(f"tool is not allowed in this agent stage: {function.get('name', '')}")
                 if required_tool_pending and function.get("name") != required_tool_pending:
                     raise ValueError(f"required tool call was {required_tool_pending}")
                 args = json.loads(function.get("arguments") or "{}")
@@ -358,6 +374,7 @@ def run_agent(prompt: str, required_tool: str | None = None) -> str | None:
                 result_text = json.dumps(result, ensure_ascii=False, default=str)
                 if required_tool_pending:
                     required_tool_pending = None
+                    return result_text
             except Exception as exc:
                 if required_tool_pending:
                     LAST_AGENT_ERROR = (
