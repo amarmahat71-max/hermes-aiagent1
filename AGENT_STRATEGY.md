@@ -15,7 +15,7 @@ explainer or lesson. Do not copy existing stories or recognizable characters.
 
 Target runtime: exactly 12 seconds.
 
-Target narration: 59 spoken words over exactly 12 seconds, about 4.9 words per second.
+Target narration: 42 spoken words over exactly 12 seconds, 3.5 words per second.
 
 Every script must contain:
 
@@ -37,9 +37,9 @@ The opening visual must support the spoken hook.
 
 The current Agnes format is exactly 12 seconds, vertical 9:16 at 720P, in a polished
 Roblox-inspired blocky 3D style. Write exactly three natural spoken lines with
-19, 20, and 20 words respectively (59 total), aligned one-to-one with the timed
+14 words each (42 total), aligned one-to-one with the timed
 visual beats [0-4s], [4-8s], and [8-12s]. Establish the strange rule, escalate the
-complication, then land a funny visual payoff. Deliver at about 4.9 words per
+complication, then land a funny visual payoff. Deliver at 3.5 words per
 second with clear rapid speech and no opening dead air. Use vivid settings, expressive faces, dynamic camera
 movement, voice-synced delivery with no opening dead air, and crisp native sound
 effects plus one continuous original low-volume instrumental background music bed.

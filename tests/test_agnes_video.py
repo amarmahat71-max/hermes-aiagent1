@@ -193,7 +193,7 @@ class AgnesProductionFallbackTests(unittest.TestCase):
             if item.get("function", {}).get("name") == "agnes_video_generator"
         )
         self.assertIn("Roblox-inspired blocky 3D story", tool["description"])
-        self.assertIn("exact 59-word, three-line spoken script", tool["description"])
+        self.assertIn("exact 42-word, three-line spoken script", tool["description"])
         self.assertIn("continuous original", tool["description"])
 
     def test_agnes_failure_stops_without_pexels_or_storyboard_fallback(self):
@@ -272,12 +272,12 @@ class RobloxStoryScriptGuardTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             script = Path(temp) / "script.txt"
             strategy = Path(temp) / "strategy.json"
-            hook = "At this school, every lie makes your hair grow one foot taller before the final bell rings each day."
+            hook = "At school each lie stretches your hair upward until it brushes the clouds above."
             strategy.write_text(json.dumps({"selected_hook": hook}))
             script.write_text(
                 f"{hook}\n"
-                "I told my crush I felt fearless, then climbed aboard the tallest roller coaster at our town fair after lunch.\n"
-                "Now my head is stuck in the clouds, and tiny birds are asking me for directions home before the sunset.\n",
+                "I told my crush I felt fearless, then boarded the tallest coaster at lunch.\n"
+                "Now my giant hair traps me in clouds while birds ask directions home again.\n",
                 encoding="utf-8",
             )
             self.assertTrue(orchestrator._enforce_story_script(script, strategy))
@@ -299,7 +299,7 @@ class RobloxStoryScriptGuardTests(unittest.TestCase):
             with patch.object(orchestrator, "_run_cycle_stage", return_value=None) as correction:
                 self.assertFalse(orchestrator._enforce_story_script(script, strategy))
             correction.assert_called_once()
-            self.assertIn("59 words total", correction.call_args.args[1])
+            self.assertIn("42 words total", correction.call_args.args[1])
 
     def test_rejects_overlong_story_instead_of_sending_it_to_agnes(self):
         import orchestrator

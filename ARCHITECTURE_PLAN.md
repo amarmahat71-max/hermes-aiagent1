@@ -9,8 +9,8 @@ validates metadata and schedules through the shared publishing coordinator.
 1. `story_seed_selector.py` chooses a fresh fictional seed from its local story bank
    and skips recently used seeds.
 2. `orchestrator.py` asks the model for a strange world rule, escalating
-   complication, and visual payoff. It enforces exactly 19, 20, and 20 words in
-   the three lines, targeting 59 words over 12 seconds (about 4.9 words/second).
+   complication, and visual payoff. It enforces exactly 14 words in each of
+   three lines, targeting 42 words over 12 seconds (3.5 words/second).
 3. Agnes generates the original blocky scene and native audio. The audio prompt
    asks for the exact narration, game effects, ambience, and one continuous
    original instrumental background bed at a consistent low level.

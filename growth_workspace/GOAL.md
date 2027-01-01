@@ -8,4 +8,4 @@ visual payoffs over explanations or static scenes.
 - Daily target: 2 videos/day.
 - Buffer: 6-10 videos total.
 - Format: Native portrait (1080x1920), Roblox-inspired blocky 3D game stories.
-- Quality: Original three-line spoken scripts (19, 20, and 20 words), timed to three 4-second visual beats at about 4.9 words per second, with original avatars/worlds, native dialogue/game audio, and one continuous original background music bed.
+- Quality: Original three-line spoken scripts (14 words per line), timed to three 4-second visual beats at 3.5 words per second, with original avatars/worlds, native dialogue/game audio, and one continuous original background music bed.

@@ -54,8 +54,8 @@ MAX_NARRATION_DURATION_SECONDS = 15.0
 MIN_MUSIC_VIDEO_DURATION_SECONDS = 11.5
 MAX_MUSIC_VIDEO_DURATION_SECONDS = 12.0
 STORY_LINE_COUNT = 3
-STORY_TARGET_WORDS_PER_SECOND = 4.9
-STORY_LINE_WORD_COUNTS = (19, 20, 20)
+STORY_TARGET_WORDS_PER_SECOND = 3.5
+STORY_LINE_WORD_COUNTS = (14, 14, 14)
 STORY_WORDS_PER_LINE = STORY_LINE_WORD_COUNTS[0]
 MIN_STORY_WORDS_PER_LINE = min(STORY_LINE_WORD_COUNTS)
 MAX_STORY_WORDS_PER_LINE = max(STORY_LINE_WORD_COUNTS)
@@ -615,7 +615,7 @@ GAME WORLD AND CHARACTERS: Depict the strange fictional rule from the supplied s
 [0-4s]: Establish the strange premise and protagonist in an immediate vertical wide shot. Match spoken line 1 to the action.
 [4-8s]: Show the problem or unexpected complication with a dynamic close-up and quick cut. Match spoken line 2 to the action.
 [8-12s]: Land a clear comedic visual payoff with a pullback or reveal. Match spoken line 3 to the action.
-Use one friendly narrator with clear rapid speech at 4.9 words per second, voice-synced across 12 seconds; zero dead air at the start or between beats. Speak the supplied 59 words exactly in order. Do not add words or dialogue:
+Use one friendly narrator with clear speech at 3.5 words per second, voice-synced across 12 seconds; zero dead air at the start or between beats. Speak the supplied 42 words exactly in order. Do not add words or dialogue:
 {dialogue}
 Use only the fictional premise in the supplied script. Keep the scene funny, warm, age-appropriate, and easy to understand without prior Roblox knowledge. Use expressive blocky animation, quick but readable action, and a clean ending.
 AUDIO: Clear voice-synced narration, crisp native sound effects matched to the action, subtle original game ambience, and exactly one original low-volume instrumental background music bed. Keep the same music continuous at a consistent style and level from start to finish; do not switch tracks or add separate music cues. Keep narration and game effects clear above it. Use no copyrighted game audio.
@@ -663,8 +663,8 @@ rule with a hook, setup, escalating complication, unexpected twist, and visual p
 Use [0-4s] to establish the premise and deliver line 1, [4-8s] to show the complication and deliver
 line 2, and [8-12s] to land the visual gag/payoff and deliver line 3. Include camera action and
 character movement in every beat. Show the three supplied lines exactly and in order. Use one friendly conversational narrator with
-clear, rapid diction and voice-synced delivery at 4.9 spoken words per second: 19, 20, and 20 words
-across the three 4-second beats (59 total), with zero dead air at the start or between beats.
+clear diction and voice-synced delivery at 3.5 spoken words per second: 14 words in each line
+across the three 4-second beats (42 total), with zero dead air at the start or between beats.
 Do not add speech, singing,
 lyrics, or dialogue.
 Keep the idea entertaining and age-appropriate; the visual story should make sense without outside context.
@@ -1054,7 +1054,7 @@ GLOBAL EDITORIAL RULES:
 - Audience: English-speaking teens and young adults. Use simple language, absurd surprises, and a fast visual payoff.
 - Make every Short a fresh, original fictional Roblox-inspired mini-story with an everyday character and one strange world rule; do not turn it into a lecture.
 - Every video uses Agnes AI only: no Pexels, stock footage, external clips, post-clip narration, or separately mixed soundtrack. Agnes audio must include the voice, game sound effects, and one continuous original background music bed.
-- Keep the final video exactly 12 seconds. Write exactly three spoken lines with 19, 20, and 20 words respectively (59 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Target 4.9 spoken words per second with clear, rapid delivery.
+- Keep the final video exactly 12 seconds. Write exactly three spoken lines with 14 words each (42 words total), aligned in order to [0-4s], [4-8s], and [8-12s]. Target 3.5 spoken words per second with clear delivery.
 - Use polished stylized 3D Roblox-inspired blocky characters with vivid, coherent settings, crisp daylight, exaggerated readable facial expressions, and a clear visual story.
 - Start with the visual hook immediately. Use smooth dynamic camera movement, voice-synced natural speech with zero dead air, crisp native sound effects, subtle game ambience, and one continuous original music bed; no singing, copyrighted game audio, or extra dialogue.
 - Include a setup in [0-4s], a complication in [4-8s], and a comedic visual payoff in [8-12s]. Exclude baked-in captions, on-screen text, logos, watermarks, blurry faces, and static camera.
@@ -1079,7 +1079,7 @@ Keep it clear and easy to understand when heard once.
 Save JSON at exactly: {strategy_path}
 Include: core_viewer_problem, one_sentence_promise, viewer_relevance, growth_hypothesis,
 format_choice, story_beats, payoff, and exactly five hook_candidates. Each candidate must be a
-complete natural spoken first line of exactly 19 words that establishes the strange rule and
+complete natural spoken first line of exactly 14 words that establishes the strange rule and
 character situation. Select the most memorable playful opener and record its exact text as
 selected_hook, plus selected_hook_format and selection_reason. Avoid fake urgency, insulting real
 people, or copying recognizable characters or stories.
@@ -1107,8 +1107,8 @@ End your response with STRATEGY_FILE={strategy_path}.
 STAGE 3 — THREE-LINE RANDOM ROBLOX STORY WRITING
 Read {strategy_path}. Write the complete fictional spoken story to exactly:
 {script_path}
-Output exactly three spoken lines with 19, 20, and 20 words respectively (59 words total), targeting
-4.9 spoken words per second across the 12-second video. The first line must exactly match
+Output exactly three spoken lines with 14 words each (42 words total), targeting
+3.5 spoken words per second across the 12-second video. The first line must exactly match
 selected_hook in {strategy_path}: {selected_hook}
 Create a fast, funny, surreal Roblox-inspired mini-story: line 1 establishes a strange fictional
 rule, line 2 shows the character's escalating complication, and line 3 lands a ridiculous visual
